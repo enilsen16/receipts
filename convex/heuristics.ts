@@ -71,7 +71,9 @@ export function heuristicExtractClaims(text: string): string[] {
     const rest = sentence.slice(1);
     const hasCapitalizedAfterFirst = /[A-Z]/.test(rest);
     const hasCopula = /\b(is|was|are|were)\b/i.test(sentence);
-    if (hasDigit || hasCapitalizedAfterFirst || hasCopula) {
+    const isQuestion = sentence.endsWith("?");
+    const wordCount = sentence.split(/\s+/).length;
+    if (!isQuestion && (hasDigit || hasCapitalizedAfterFirst || hasCopula || wordCount >= 5)) {
       candidates.push(sentence);
     }
   }
@@ -200,17 +202,41 @@ function tokenize(value: string): string[] {
   return Array.from(new Set(matches.filter((t) => t.length > 2 && !STOP_WORDS.has(t))));
 }
 
-function firstRelevantSentence(text: string, tokens: string[]): string {
-  const sentences = text
-    .replace(/\s+/g, " ")
-    .split(/(?<=[.!?])\s+/)
-    .map((s) => s.trim())
-    .filter(Boolean);
-  for (const sentence of sentences) {
+const REFUTE_CUE =
+  /\b(myths?|misconceptions?|false(?:hood)?|debunk(?:ed|s)?|not true|isn'?t true|untrue|hoax|no evidence|not visible|invisible|cannot be seen|can'?t be seen|can ?not see|could not see|couldn'?t see|incorrect|inaccurate|misleading|not actually|isn'?t actually|urban legend)\b/i;
+
+function stripMarkdown(text: string): string {
+  return text
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, " ") // images
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1") // links -> text
+    .replace(/https?:\/\/\S+/g, " ")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/[*_`>|]+/g, " ");
+}
+
+function sentencesOf(text: string): string[] {
+  return stripMarkdown(text)
+    .split(/(?<=[.!?])\s+|\n+/)
+    .map((s) => collapse(s))
+    .filter((s) => s.length >= 30 && s.length <= 320 && !s.endsWith("?"));
+}
+
+/** Best-matching sentence, preferring one with a refutation cue when asked. */
+function bestSentence(
+  text: string,
+  tokens: string[],
+  preferCue: boolean,
+): { sentence: string; hits: number; cue: boolean } | null {
+  let best: { sentence: string; hits: number; cue: boolean; score: number } | null = null;
+  for (const sentence of sentencesOf(text).slice(0, 400)) {
     const lower = sentence.toLowerCase();
-    if (tokens.some((t) => lower.includes(t))) return sentence;
+    const hits = tokens.filter((t) => lower.includes(t)).length;
+    if (hits < Math.min(2, tokens.length)) continue;
+    const cue = REFUTE_CUE.test(sentence);
+    const score = hits + (preferCue && cue ? 3 : 0);
+    if (!best || score > best.score) best = { sentence, hits, cue, score };
   }
-  return sentences[0] ?? collapse(text);
+  return best;
 }
 
 export function defaultSummary(
@@ -275,24 +301,31 @@ export function heuristicEvaluateClaim(claim: string, sources: SourceDoc[]): Cla
   }
 
   const evidence: EvidenceItem[] = scored.map(({ source, coverage }) => {
-    const body = source.markdown || source.description || "";
-    const sentence = firstRelevantSentence(body, tokens);
-    let quote = collapse(sentence);
+    const body = `${source.description}\n${source.markdown.slice(0, 20000)}`;
+    const titleCue = REFUTE_CUE.test(source.title);
+    const match = bestSentence(body, tokens, true);
+    const refutes = titleCue || Boolean(match?.cue);
+    let quote = collapse(match?.sentence ?? source.description ?? source.title);
     if (quote.length > 220) quote = `${quote.slice(0, 217).trimEnd()}...`;
     return {
       url: source.url,
       title: source.title || hostnameOf(source.url),
       quote,
-      stance: coverage >= 0.55 ? "supports" : "context",
+      stance: refutes
+        ? "refutes"
+        : coverage >= 0.55 && match && match.hits / tokens.length >= 0.6
+          ? "supports"
+          : "context",
     };
   });
 
   const supports = evidence.filter((e) => e.stance === "supports").length;
   const refutes = evidence.filter((e) => e.stance === "refutes").length;
-  const label: ClaimLabel = supports > 0 ? "supported" : "no_source";
+  const label: ClaimLabel =
+    refutes > 0 ? "contested" : supports > 0 ? "supported" : "no_source";
   return {
     label,
-    summary: defaultSummary(label, supports, refutes, evidence.length),
+    summary: `${defaultSummary(label, supports, refutes, evidence.length)} (Keyword match, not AI. Read the quotes.)`,
     evidence,
   };
 }

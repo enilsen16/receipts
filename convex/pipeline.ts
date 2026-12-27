@@ -233,7 +233,8 @@ export const processRoom = internalAction({
       let claims: string[];
       try {
         claims = await extractClaimsWithLLM(text);
-      } catch {
+      } catch (error) {
+        console.warn("LLM claim extraction failed, using heuristics:", error);
         claims = heuristicExtractClaims(text);
       }
       if (claims.length === 0) claims = heuristicExtractClaims(text);
@@ -309,7 +310,8 @@ export const checkClaim = internalAction({
       let result;
       try {
         result = await evaluateClaimWithLLM(info.text, sources);
-      } catch {
+      } catch (error) {
+        console.warn("LLM claim evaluation failed, using heuristics:", error);
         result = heuristicEvaluateClaim(info.text, sources);
       }
 

@@ -1,4 +1,5 @@
 import { getServiceToken } from "convex/server";
+import { env } from "./_generated/server";
 import {
   defaultSummary,
   hostnameOf,
@@ -11,7 +12,22 @@ import {
 
 const GATEWAY_URL = "https://ai-gateway.convex.dev/v1/chat/completions";
 const MODEL = "openai/gpt-4.1-mini";
-const LLM_TIMEOUT_MS = 25000;
+const LLM_TIMEOUT_MS = 45000;
+const DEFAULT_LLM_BASE_URL = "https://api.fireworks.ai/inference/v1";
+const DEFAULT_LLM_MODEL = "accounts/fireworks/models/deepseek-v4p1-flash-1214";
+
+/** Own key (e.g. Fireworks) when configured, otherwise the Convex AI Gateway. */
+async function llmEndpoint(): Promise<{ url: string; token: string; model: string }> {
+  if (env.LLM_API_KEY) {
+    const base = (env.LLM_BASE_URL ?? DEFAULT_LLM_BASE_URL).replace(/\/+$/, "");
+    return {
+      url: `${base}/chat/completions`,
+      token: env.LLM_API_KEY,
+      model: env.LLM_MODEL ?? DEFAULT_LLM_MODEL,
+    };
+  }
+  return { url: GATEWAY_URL, token: await getServiceToken("ai-gateway"), model: MODEL };
+}
 
 type ChatMessage = { role: "system" | "user"; content: string };
 
@@ -26,18 +42,18 @@ function cleanString(value: unknown): string {
 }
 
 async function callGatewayJson(messages: ChatMessage[]): Promise<unknown> {
-  const token = await getServiceToken("ai-gateway");
+  const { url, token, model } = await llmEndpoint();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
   try {
-    const response = await fetch(GATEWAY_URL, {
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model,
         messages,
         response_format: { type: "json_object" },
         temperature: 0.2,
