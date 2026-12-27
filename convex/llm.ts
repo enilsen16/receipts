@@ -1,0 +1,220 @@
+import { getServiceToken } from "convex/server";
+import {
+  defaultSummary,
+  hostnameOf,
+  type ClaimLabel,
+  type ClaimResult,
+  type EvidenceItem,
+  type SourceDoc,
+  type Stance,
+} from "./heuristics";
+
+const GATEWAY_URL = "https://ai-gateway.convex.dev/v1/chat/completions";
+const MODEL = "openai/gpt-4.1-mini";
+const LLM_TIMEOUT_MS = 25000;
+
+type ChatMessage = { role: "system" | "user"; content: string };
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+function cleanString(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+async function callGatewayJson(messages: ChatMessage[]): Promise<unknown> {
+  const token = await getServiceToken("ai-gateway");
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  try {
+    const response = await fetch(GATEWAY_URL, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: MODEL,
+        messages,
+        response_format: { type: "json_object" },
+        temperature: 0.2,
+      }),
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      let detail = "";
+      try {
+        detail = (await response.text()).slice(0, 300);
+      } catch {
+        // ignore body read failures
+      }
+      throw new Error(
+        `AI Gateway failed with HTTP ${response.status}${detail ? `: ${detail}` : ""}`,
+      );
+    }
+    const json = asRecord(await response.json());
+    const choices = Array.isArray(json?.choices) ? json.choices : [];
+    const first = asRecord(choices[0]);
+    const message = asRecord(first?.message);
+    const content = typeof message?.content === "string" ? message.content : "";
+    if (!content.trim()) throw new Error("AI Gateway returned an empty response");
+    try {
+      return JSON.parse(content);
+    } catch {
+      // Some models wrap JSON in a markdown fence; try to recover the object.
+      const start = content.indexOf("{");
+      const end = content.lastIndexOf("}");
+      if (start >= 0 && end > start) {
+        return JSON.parse(content.slice(start, end + 1));
+      }
+      throw new Error("AI Gateway returned invalid JSON");
+    }
+  } catch (error) {
+    if (error instanceof Error && error.name === "AbortError") {
+      throw new Error(
+        `AI Gateway request timed out after ${LLM_TIMEOUT_MS / 1000}s`,
+      );
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Extract up to 5 short, self-contained, checkable factual claims. */
+export async function extractClaimsWithLLM(text: string): Promise<string[]> {
+  const parsed = asRecord(
+    await callGatewayJson([
+      {
+        role: "system",
+        content:
+          'You extract checkable factual claims from text. Return ONLY a JSON object of the form {"claims": string[]}. Rules: at most 5 claims; each claim is a short, self-contained, checkable factual statement (keep names and numbers); skip opinions, questions, and vague statements; no markdown. If the text has no checkable claims, return {"claims": []}.',
+      },
+      {
+        role: "user",
+        content: `Extract the checkable factual claims from this text:\n\n${text.slice(0, 8000)}`,
+      },
+    ]),
+  );
+
+  const rawClaims = Array.isArray(parsed?.claims) ? parsed.claims : [];
+  const claims: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of rawClaims) {
+    let claim = cleanString(raw);
+    if (!claim) continue;
+    if (claim.length > 240) claim = `${claim.slice(0, 237).trimEnd()}...`;
+    if (claim.length < 8) continue;
+    const key = claim.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    claims.push(claim);
+    if (claims.length >= 5) break;
+  }
+  if (claims.length === 0) throw new Error("LLM returned no usable claims");
+  return claims;
+}
+
+/** Label a claim against Firecrawl sources, returning validated evidence. */
+export async function evaluateClaimWithLLM(
+  claim: string,
+  sources: SourceDoc[],
+): Promise<ClaimResult> {
+  const usable = sources.slice(0, 4);
+  if (usable.length === 0) {
+    return {
+      label: "no_source",
+      summary: "No relevant source was found for this claim.",
+      evidence: [],
+    };
+  }
+
+  const sourceBlock = usable
+    .map((source, index) => {
+      const content =
+        (source.markdown || source.description || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 2500) || "(no content)";
+      return `[${index + 1}] title: ${source.title}\nurl: ${source.url}\ncontent: ${content}`;
+    })
+    .join("\n\n");
+
+  const parsed = asRecord(
+    await callGatewayJson([
+      {
+        role: "system",
+        content:
+          'You check a factual claim against web sources. Return ONLY a JSON object: {"label": "supported" | "contested" | "no_source", "summary": string, "evidence": [{"url": string, "title": string, "quote": string, "stance": "supports" | "refutes" | "context"}]}. Rules: label is "supported" when sources clearly support the claim, "contested" when sources disagree or mostly refute the claim, "no_source" when no source addresses it; summary is 1-2 neutral sentences explaining the label and must never claim certainty or call the claim definitively true/false; at most 3 evidence items; each quote is a short verbatim-ish excerpt (max 220 characters) from that source; each url MUST be one of the provided source urls; stance is "supports", "refutes", or "context". If sources do not address the claim, use label "no_source" and an empty evidence array.',
+      },
+      {
+        role: "user",
+        content: `Claim: ${claim}\n\nSources:\n${sourceBlock}`,
+      },
+    ]),
+  );
+  if (!parsed) throw new Error("LLM returned a non-object response");
+
+  const allowed = new Map(usable.map((source) => [source.url, source]));
+  const rawEvidence = Array.isArray(parsed.evidence) ? parsed.evidence : [];
+  const evidence: EvidenceItem[] = [];
+  const seenEvidence = new Set<string>();
+  for (const item of rawEvidence) {
+    const record = asRecord(item);
+    if (!record) continue;
+    const url = cleanString(record.url);
+    const source = allowed.get(url);
+    if (!source) continue;
+
+    const stanceRaw = cleanString(record.stance).toLowerCase();
+    const stance: Stance =
+      stanceRaw === "supports" || stanceRaw === "refutes" || stanceRaw === "context"
+        ? stanceRaw
+        : "context";
+
+    let quote = cleanString(record.quote);
+    if (!quote) quote = cleanString(source.description || source.markdown).slice(0, 200);
+    if (quote.length > 220) quote = `${quote.slice(0, 217).trimEnd()}...`;
+    if (!quote) continue;
+
+    const title = cleanString(record.title) || source.title || hostnameOf(url);
+    const key = `${url}|${quote}`;
+    if (seenEvidence.has(key)) continue;
+    seenEvidence.add(key);
+    evidence.push({ url, title, quote, stance });
+    if (evidence.length >= 3) break;
+  }
+
+  const labelRaw = cleanString(parsed.label).toLowerCase();
+  let label: ClaimLabel | undefined =
+    labelRaw === "supported" || labelRaw === "contested" || labelRaw === "no_source"
+      ? labelRaw
+      : undefined;
+
+  const supports = evidence.filter((e) => e.stance === "supports").length;
+  const refutes = evidence.filter((e) => e.stance === "refutes").length;
+
+  if (!label) {
+    label =
+      refutes > 0
+        ? "contested"
+        : supports > 0
+          ? "supported"
+          : "no_source";
+  }
+  if (label === "supported" && supports === 0) {
+    label = refutes > 0 ? "contested" : "no_source";
+  }
+  if (label === "contested" && evidence.length === 0) {
+    label = "no_source";
+  }
+
+  let summary = cleanString(parsed.summary);
+  if (summary.length > 420) summary = `${summary.slice(0, 417).trimEnd()}...`;
+  if (!summary) summary = defaultSummary(label, supports, refutes, evidence.length);
+
+  return { label, summary, evidence };
+}

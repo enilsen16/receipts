@@ -9,6 +9,10 @@
  */
 
 import type * as claims from "../claims.js";
+import type * as firecrawl from "../firecrawl.js";
+import type * as heuristics from "../heuristics.js";
+import type * as llm from "../llm.js";
+import type * as pipeline from "../pipeline.js";
 import type * as rooms from "../rooms.js";
 import type * as votes from "../votes.js";
 
@@ -20,6 +24,10 @@ import type {
 
 declare const fullApi: ApiFromModules<{
   claims: typeof claims;
+  firecrawl: typeof firecrawl;
+  heuristics: typeof heuristics;
+  llm: typeof llm;
+  pipeline: typeof pipeline;
   rooms: typeof rooms;
   votes: typeof votes;
 }>;

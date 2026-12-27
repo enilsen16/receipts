@@ -1,0 +1,333 @@
+import { v } from "convex/values";
+import {
+  internalAction,
+  internalMutation,
+  internalQuery,
+} from "./_generated/server";
+import { internal } from "./_generated/api";
+import type { Id } from "./_generated/dataModel";
+import { claimLabel, stance } from "./schema";
+import { hasFirecrawlKey, scrapeUrl, searchWeb } from "./firecrawl";
+import { extractClaimsWithLLM, evaluateClaimWithLLM } from "./llm";
+import {
+  buildMockResult,
+  heuristicEvaluateClaim,
+  heuristicExtractClaims,
+  sleep,
+} from "./heuristics";
+
+const MAX_SOURCE_TEXT = 8000;
+
+function errorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) return error.message;
+  return typeof error === "string" ? error : "Unknown error";
+}
+
+export const getRoomForProcessing = internalQuery({
+  args: { roomId: v.id("rooms") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      sourceText: v.string(),
+      sourceUrl: v.optional(v.string()),
+    }),
+  ),
+  handler: async (ctx, { roomId }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    if (!room) return null;
+    return { sourceText: room.sourceText, sourceUrl: room.sourceUrl };
+  },
+});
+
+export const getClaimForCheck = internalQuery({
+  args: { claimId: v.id("claims") },
+  returns: v.union(
+    v.null(),
+    v.object({
+      roomId: v.id("rooms"),
+      index: v.number(),
+      text: v.string(),
+    }),
+  ),
+  handler: async (ctx, { claimId }) => {
+    const claim = await ctx.db.get("claims", claimId);
+    if (!claim) return null;
+    const room = await ctx.db.get("rooms", claim.roomId);
+    if (!room) return null;
+    return { roomId: claim.roomId, index: claim.index, text: claim.text };
+  },
+});
+
+export const setRoomError = internalMutation({
+  args: { roomId: v.id("rooms"), error: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { roomId, error }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    if (!room) return null;
+    await ctx.db.patch("rooms", roomId, { status: "error", error });
+    return null;
+  },
+});
+
+export const setRoomSourceText = internalMutation({
+  args: { roomId: v.id("rooms"), sourceText: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { roomId, sourceText }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    if (!room) return null;
+    await ctx.db.patch("rooms", roomId, { sourceText });
+    return null;
+  },
+});
+
+export const insertClaims = internalMutation({
+  args: { roomId: v.id("rooms"), claims: v.array(v.string()) },
+  returns: v.array(v.id("claims")),
+  handler: async (ctx, { roomId, claims }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    if (!room) throw new Error("Room not found");
+    const ids: Id<"claims">[] = [];
+    for (let i = 0; i < claims.length; i++) {
+      const id = await ctx.db.insert("claims", {
+        roomId,
+        index: i,
+        text: claims[i],
+        status: "searching",
+        revealed: false,
+      });
+      ids.push(id);
+    }
+    await ctx.db.patch("rooms", roomId, { status: "ready", error: undefined });
+    return ids;
+  },
+});
+
+export const completeClaim = internalMutation({
+  args: {
+    claimId: v.id("claims"),
+    label: claimLabel,
+    summary: v.string(),
+    usedMock: v.boolean(),
+    evidence: v.array(
+      v.object({
+        url: v.string(),
+        title: v.string(),
+        quote: v.string(),
+        stance,
+      }),
+    ),
+  },
+  returns: v.null(),
+  handler: async (ctx, { claimId, label, summary, usedMock, evidence }) => {
+    const claim = await ctx.db.get("claims", claimId);
+    if (!claim) return null;
+    const room = await ctx.db.get("rooms", claim.roomId);
+    const guessMode = room?.guessMode ?? false;
+
+    for (const item of evidence) {
+      await ctx.db.insert("evidence", {
+        roomId: claim.roomId,
+        claimId,
+        url: item.url,
+        title: item.title,
+        quote: item.quote,
+        stance: item.stance,
+      });
+    }
+
+    await ctx.db.patch("claims", claimId, {
+      status: "done",
+      label,
+      summary,
+      usedMock,
+      revealed: !guessMode,
+    });
+    return null;
+  },
+});
+
+export const failClaim = internalMutation({
+  args: { claimId: v.id("claims") },
+  returns: v.null(),
+  handler: async (ctx, { claimId }) => {
+    const claim = await ctx.db.get("claims", claimId);
+    if (!claim) return null;
+    const room = await ctx.db.get("rooms", claim.roomId);
+    const guessMode = room?.guessMode ?? false;
+    await ctx.db.patch("claims", claimId, {
+      status: "error",
+      revealed: !guessMode,
+    });
+    return null;
+  },
+});
+
+export const revealClaim = internalMutation({
+  args: { roomId: v.id("rooms"), claimId: v.id("claims") },
+  returns: v.null(),
+  handler: async (ctx, { roomId, claimId }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    if (!room) return null;
+    // No-op if the host started a different round (or already revealed).
+    if (room.activeClaimId !== claimId) return null;
+    const claim = await ctx.db.get("claims", claimId);
+    if (claim && claim.roomId === roomId) {
+      await ctx.db.patch("claims", claimId, { revealed: true });
+    }
+    await ctx.db.patch("rooms", roomId, {
+      activeClaimId: undefined,
+      revealAt: undefined,
+    });
+    return null;
+  },
+});
+
+export const processRoom = internalAction({
+  args: { roomId: v.id("rooms") },
+  returns: v.null(),
+  handler: async (ctx, { roomId }) => {
+    try {
+      const room = await ctx.runQuery(internal.pipeline.getRoomForProcessing, {
+        roomId,
+      });
+      if (!room) return null;
+
+      let text = room.sourceText;
+
+      if (room.sourceUrl) {
+        if (!hasFirecrawlKey()) {
+          await ctx.runMutation(internal.pipeline.setRoomError, {
+            roomId,
+            error:
+              "Reading a URL needs a Firecrawl API key. Add FIRECRAWL_API_KEY to your Convex deployment, or paste the article text instead.",
+          });
+          return null;
+        }
+        try {
+          const scraped = await scrapeUrl(room.sourceUrl);
+          text = scraped.markdown.slice(0, MAX_SOURCE_TEXT);
+          if (!text.trim()) {
+            throw new Error("No readable text was found at that URL.");
+          }
+          await ctx.runMutation(internal.pipeline.setRoomSourceText, {
+            roomId,
+            sourceText: text,
+          });
+        } catch (error) {
+          await ctx.runMutation(internal.pipeline.setRoomError, {
+            roomId,
+            error: `Couldn't read that URL: ${errorMessage(error)}`,
+          });
+          return null;
+        }
+      }
+
+      if (!text.trim()) {
+        await ctx.runMutation(internal.pipeline.setRoomError, {
+          roomId,
+          error: "No text was provided to check.",
+        });
+        return null;
+      }
+
+      let claims: string[];
+      try {
+        claims = await extractClaimsWithLLM(text);
+      } catch {
+        claims = heuristicExtractClaims(text);
+      }
+      if (claims.length === 0) claims = heuristicExtractClaims(text);
+      if (claims.length === 0) {
+        await ctx.runMutation(internal.pipeline.setRoomError, {
+          roomId,
+          error: "Couldn't find any checkable factual claims in that text.",
+        });
+        return null;
+      }
+
+      const claimIds: Id<"claims">[] = await ctx.runMutation(
+        internal.pipeline.insertClaims,
+        { roomId, claims },
+      );
+      for (const claimId of claimIds) {
+        await ctx.scheduler.runAfter(0, internal.pipeline.checkClaim, {
+          claimId,
+        });
+      }
+      return null;
+    } catch (error) {
+      try {
+        await ctx.runMutation(internal.pipeline.setRoomError, {
+          roomId,
+          error: `Extraction failed: ${errorMessage(error)}`,
+        });
+      } catch {
+        // Best effort; nothing else we can do here.
+      }
+      return null;
+    }
+  },
+});
+
+export const checkClaim = internalAction({
+  args: { claimId: v.id("claims") },
+  returns: v.null(),
+  handler: async (ctx, { claimId }) => {
+    try {
+      const info = await ctx.runQuery(internal.pipeline.getClaimForCheck, {
+        claimId,
+      });
+      if (!info) return null;
+
+      if (!hasFirecrawlKey()) {
+        // Mock mode: stagger evidence arrival so the UI streams in.
+        const delayMs = 1000 + ((info.index * 617 + 250) % 1500);
+        await sleep(delayMs);
+        const mock = buildMockResult(info.text, info.index);
+        await ctx.runMutation(internal.pipeline.completeClaim, {
+          claimId,
+          label: mock.label,
+          summary: mock.summary,
+          evidence: mock.evidence,
+          usedMock: true,
+        });
+        return null;
+      }
+
+      const sources = await searchWeb(info.text);
+      if (sources.length === 0) {
+        await ctx.runMutation(internal.pipeline.completeClaim, {
+          claimId,
+          label: "no_source",
+          summary: "No relevant source was found for this claim.",
+          evidence: [],
+          usedMock: false,
+        });
+        return null;
+      }
+
+      let result;
+      try {
+        result = await evaluateClaimWithLLM(info.text, sources);
+      } catch {
+        result = heuristicEvaluateClaim(info.text, sources);
+      }
+
+      await ctx.runMutation(internal.pipeline.completeClaim, {
+        claimId,
+        label: result.label,
+        summary: result.summary,
+        evidence: result.evidence,
+        usedMock: false,
+      });
+      return null;
+    } catch {
+      try {
+        await ctx.runMutation(internal.pipeline.failClaim, { claimId });
+      } catch {
+        // Best effort: never leave the claim stuck in "searching".
+      }
+      return null;
+    }
+  },
+});
