@@ -1,7 +1,10 @@
 import { defineApp } from "convex/server";
+import staticHosting from "@convex-dev/static-hosting/convex.config";
 import { v } from "convex/values";
 
+// The static site owns "/"; any app HTTP routes would live under /api.
 const app = defineApp({
+  httpPrefix: "/api",
   env: {
     // Optional: when absent the app falls back to deterministic demo evidence.
     FIRECRAWL_API_KEY: v.optional(v.string()),
@@ -12,5 +15,7 @@ const app = defineApp({
     LLM_MODEL: v.optional(v.string()),
   },
 });
+
+app.use(staticHosting, { httpPrefix: "/" });
 
 export default app;

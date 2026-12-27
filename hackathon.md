@@ -3,13 +3,13 @@
 - **Project:** Receipts
 - **Event:** Build Break
 - **What it does:** Pulls the checkable claims out of pasted text or a link, finds sources for each with Firecrawl, and shows live which claims are supported, contested, or unsourced, with an optional vote-before-reveal room.
-- **Live app:** https://enilsen16.github.io/receipts/
+- **Live app:** https://jovial-opossum-708.convex.site
 - **Repo:** https://github.com/enilsen16/receipts
-- **Frontend:** Other
+- **Frontend:** Convex static hosting
 - **Convex deployment:** https://jovial-opossum-708.convex.cloud
-- **Components:** none
+- **Components:** @convex-dev/static-hosting
 - **Partner stack:** convex, firecrawl
-- **Convex features:** schema, indexes, queries, mutations, actions, scheduled functions, typed environment variables
+- **Convex features:** schema, indexes, queries, mutations, actions, scheduled functions, typed environment variables, static hosting
 - **Auth:** none
 - **AI models:** openai/gpt-4.1-mini via Convex AI Gateway or accounts/fireworks/models/deepseek-v4p1-flash-1214 via an OpenAI-compatible key (both optional; the live deployment currently has neither enabled and uses keyword matching)
 - **Started:** 2026-12-27T23:20:44Z
@@ -17,7 +17,7 @@
 
 ## Partner evidence
 
-- **Convex:** schema, live queries, mutations, actions, and scheduled reveal (`convex/schema.ts`, `convex/rooms.ts`, `convex/claims.ts`, `convex/votes.ts`, `convex/pipeline.ts`)
+- **Convex:** schema, live queries, mutations, actions, scheduled reveal, and static hosting for the frontend (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/claims.ts`, `convex/votes.ts`, `convex/pipeline.ts`)
 - **Firecrawl:** v2 scrape for pasted links and v2 search for evidence on each claim (`convex/firecrawl.ts`, `convex/pipeline.ts`, `convex/convex.config.ts`)
 
 ## Log

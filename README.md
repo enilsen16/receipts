@@ -11,9 +11,9 @@ to the whole room at once, along with how the room voted.
 
 Built for [Build Break](https://buildbreak.sh) Week 2.
 
-- **Live app:** https://enilsen16.github.io/receipts/
-- **Stack:** Convex (database, realtime queries, mutations, actions, scheduler)
-  + Firecrawl (URL scraping and web search)
+- **Live app:** https://jovial-opossum-708.convex.site
+- **Stack:** Convex (database, realtime queries, mutations, actions, scheduler,
+  static hosting) + Firecrawl (URL scraping and web search)
 
 ## How it works
 
@@ -45,6 +45,8 @@ Without `FIRECRAWL_API_KEY`, the app uses clearly marked demo sources.
 npm install
 npm run dev   # starts a local Convex backend (no account needed) and Vite
 ```
+
+Deploy backend + frontend to Convex: `npm run deploy`.
 
 Optional env vars on the Convex deployment: `FIRECRAWL_API_KEY`,
 `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
