@@ -65,7 +65,7 @@ export const listForRoom = query({
     for (const claim of claims) {
       const votes = await ctx.db
         .query("votes")
-        .withIndex("by_claim", (q) => q.eq("claimId", claim._id))
+        .withIndex("by_claim_and_player", (q) => q.eq("claimId", claim._id))
         .take(500);
 
       const myVote = args.playerId

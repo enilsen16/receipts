@@ -81,6 +81,5 @@ export default defineSchema({
     playerId: v.id("players"),
     choice: voteChoice,
   })
-    .index("by_claim", ["claimId"])
     .index("by_claim_and_player", ["claimId", "playerId"]),
 });
