@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** openai/gpt-4.1-mini via Convex AI Gateway or accounts/fireworks/models/deepseek-v4p1-flash-1214 via an OpenAI-compatible key (both optional; the live deployment currently has neither enabled and uses keyword matching)
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-27T23:45:18Z
+- **Last updated:** 2026-12-27T23:50:56Z
 
 ## Partner evidence
 
@@ -48,3 +48,8 @@ Made the LLM provider configurable and replaced the fallback labeler with a
 transparent keyword matcher that picks the best-matching sentence from each
 Firecrawl source and flags refutation cues. Verified on the cloud deployment
 with real Firecrawl results.
+
+### 2026-12-27 - d5e1266
+Moved the frontend onto Convex static hosting so the whole app runs on one
+Convex deployment at a `convex.site` URL. Verified a two-browser guess-mode
+round (create, join, vote, reveal) on the live deployment.
