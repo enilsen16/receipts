@@ -31,6 +31,31 @@ import {
 const MAX_SOURCE_TEXT = 8000;
 const LLM_BUDGET_MS = 60_000;
 
+/**
+ * Keep the prose of a scraped page: drop images, link-only lines (nav menus,
+ * language lists), tables, and short fragments, and unwrap inline links.
+ * Otherwise sites like Wikipedia spend the whole text budget on navigation.
+ */
+function readableText(markdown: string): string {
+  const lines: string[] = [];
+  for (const raw of markdown.split("\n")) {
+    const line = raw
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "") // images
+      .replace(/\[\\\[\d+\\\]\]\([^)]*\)?/g, "") // escaped citation links
+      .replace(/\[([^\]]*)\]\(\S*?(?:\s+"[^"]*")?\)/g, "$1") // [text](url "title") -> text
+      .replace(/\s+"[^"]*"\)/g, "") // leftover link titles
+      .replace(/https?:\/\/\S+/g, "") // bare URLs
+      .replace(/\[\d+\]/g, "") // citation markers like [12]
+      .replace(/^[\s>*#|-]+/, "")
+      .trim();
+    if (raw.trim().startsWith("|")) continue; // tables
+    if (line.split(/\s+/).length < 8) continue; // headings, nav, fragments
+    lines.push(line);
+  }
+  const prose = lines.join("\n\n");
+  return prose.length >= 200 ? prose : markdown;
+}
+
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<never>((_, reject) => {
@@ -312,7 +337,7 @@ export const processRoom = internalAction({
         }
         try {
           const scraped = await scrapeUrl(room.sourceUrl);
-          text = scraped.markdown.slice(0, MAX_SOURCE_TEXT);
+          text = readableText(scraped.markdown).slice(0, MAX_SOURCE_TEXT);
           if (!text.trim()) {
             throw new Error("No readable text was found at that URL.");
           }

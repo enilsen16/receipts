@@ -90,6 +90,15 @@ export async function scrapeUrl(url: string): Promise<ScrapeResult> {
         ? data.content
         : "";
   const metadata = asRecord(data.metadata) ?? asRecord(root?.metadata) ?? {};
+  // Don't fact-check an error page (dead link, paywall wall, bot block).
+  const statusCode = Number(metadata.statusCode);
+  if (Number.isFinite(statusCode) && statusCode >= 400) {
+    throw new Error(
+      statusCode === 404
+        ? "that page wasn't found (404). Check the link"
+        : `the site returned an error (HTTP ${statusCode}). Try pasting the article text instead`,
+    );
+  }
   const titleCandidate =
     typeof metadata.title === "string"
       ? metadata.title.trim()
