@@ -68,7 +68,21 @@ export default defineSchema({
     summary: v.optional(v.string()), // one or two neutral sentences explaining the label
     revealed: v.boolean(), // always true once done when guessMode is false
     usedMock: v.optional(v.boolean()), // true when Firecrawl key missing and mock evidence was used
+    fromMemory: v.optional(v.boolean()), // sources recalled via Supermemory instead of a new search
   }).index("by_room", ["roomId"]),
+
+  // Web sources found for a claim, reused when Supermemory matches a similar claim.
+  sourceCache: defineTable({
+    claimText: v.string(),
+    sources: v.array(
+      v.object({
+        url: v.string(),
+        title: v.string(),
+        description: v.string(),
+        markdown: v.string(),
+      }),
+    ),
+  }),
 
   evidence: defineTable({
     roomId: v.id("rooms"),

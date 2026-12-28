@@ -9,6 +9,12 @@ import type { Id } from "./_generated/dataModel";
 import { claimLabel, stance } from "./schema";
 import { hasFirecrawlKey, scrapeUrl, searchWeb } from "./firecrawl";
 import {
+  hasSupermemoryKey,
+  recallSources,
+  rememberSources,
+} from "./supermemory";
+import type { SourceDoc } from "./heuristics";
+import {
   hasAssemblyAIKey,
   isMediaContentType,
   looksLikeMediaUrl,
@@ -129,6 +135,7 @@ export const completeClaim = internalMutation({
     label: claimLabel,
     summary: v.string(),
     usedMock: v.boolean(),
+    fromMemory: v.optional(v.boolean()),
     evidence: v.array(
       v.object({
         url: v.string(),
@@ -139,7 +146,10 @@ export const completeClaim = internalMutation({
     ),
   },
   returns: v.null(),
-  handler: async (ctx, { claimId, label, summary, usedMock, evidence }) => {
+  handler: async (
+    ctx,
+    { claimId, label, summary, usedMock, fromMemory, evidence },
+  ) => {
     const claim = await ctx.db.get("claims", claimId);
     if (!claim) return null;
     const room = await ctx.db.get("rooms", claim.roomId);
@@ -161,9 +171,44 @@ export const completeClaim = internalMutation({
       label,
       summary,
       usedMock,
+      ...(fromMemory ? { fromMemory: true } : {}),
       revealed: !guessMode,
     });
     return null;
+  },
+});
+
+const sourceDoc = v.object({
+  url: v.string(),
+  title: v.string(),
+  description: v.string(),
+  markdown: v.string(),
+});
+
+export const saveSourceCache = internalMutation({
+  args: { claimText: v.string(), sources: v.array(sourceDoc) },
+  returns: v.id("sourceCache"),
+  handler: async (ctx, args) => {
+    return await ctx.db.insert("sourceCache", {
+      claimText: args.claimText,
+      sources: args.sources.map((s) => ({
+        url: s.url,
+        title: s.title,
+        description: s.description.slice(0, 1000),
+        markdown: s.markdown.slice(0, 6000),
+      })),
+    });
+  },
+});
+
+export const getSourceCache = internalQuery({
+  args: { cacheId: v.string() },
+  returns: v.union(v.null(), v.array(sourceDoc)),
+  handler: async (ctx, { cacheId }) => {
+    const id = ctx.db.normalizeId("sourceCache", cacheId);
+    if (!id) return null;
+    const row = await ctx.db.get("sourceCache", id);
+    return row ? row.sources : null;
   },
 });
 
@@ -349,10 +394,30 @@ export const checkClaim = internalAction({
         return null;
       }
 
+      // Supermemory: reuse sources found for a semantically matching claim.
+      let sources: SourceDoc[] = [];
+      let fromMemory = false;
+      if (hasSupermemoryKey()) {
+        try {
+          const hit = await recallSources(info.text);
+          if (hit) {
+            const cached = await ctx.runQuery(
+              internal.pipeline.getSourceCache,
+              { cacheId: hit.cacheId },
+            );
+            if (cached && cached.length > 0) {
+              sources = cached;
+              fromMemory = true;
+            }
+          }
+        } catch (error) {
+          console.warn("Supermemory recall failed, searching instead:", error);
+        }
+      }
+
       // Free-tier Firecrawl occasionally returns nothing or 429s under
       // parallel load; retry before concluding there are no sources.
-      let sources: Awaited<ReturnType<typeof searchWeb>> = [];
-      for (let attempt = 0; attempt < 3; attempt++) {
+      for (let attempt = 0; attempt < 3 && !fromMemory; attempt++) {
         try {
           sources = await searchWeb(info.text);
           if (sources.length > 0) break;
@@ -372,6 +437,18 @@ export const checkClaim = internalAction({
         return null;
       }
 
+      if (!fromMemory && hasSupermemoryKey()) {
+        try {
+          const cacheId = await ctx.runMutation(
+            internal.pipeline.saveSourceCache,
+            { claimText: info.text, sources },
+          );
+          await rememberSources(cacheId, info.text);
+        } catch (error) {
+          console.warn("Supermemory remember failed:", error);
+        }
+      }
+
       let result;
       try {
         result = await evaluateClaimWithLLM(info.text, sources);
@@ -386,6 +463,7 @@ export const checkClaim = internalAction({
         summary: result.summary,
         evidence: result.evidence,
         usedMock: false,
+        fromMemory,
       });
       return null;
     } catch {

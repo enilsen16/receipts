@@ -609,6 +609,18 @@ function RoomBody({
 /* Claim card                                                                 */
 /* -------------------------------------------------------------------------- */
 
+function MemoryBadge() {
+  return (
+    <span
+      title="Supermemory matched this to a claim checked before, so its sources were reused instead of searching the web again. The AI still judged this exact wording."
+      className="inline-flex items-center gap-1 rounded-full border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-700 dark:text-sky-300"
+    >
+      <span aria-hidden="true">🧠</span>
+      Seen before
+    </span>
+  );
+}
+
 function MockBadge() {
   return (
     <span
@@ -684,6 +696,7 @@ function ClaimCard({
             )}
             {revealed && claim.label && <LabelPill label={claim.label} />}
             {claim.usedMock && <MockBadge />}
+            {claim.fromMemory && <MemoryBadge />}
           </div>
         </div>
       </div>

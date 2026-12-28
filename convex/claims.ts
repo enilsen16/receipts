@@ -3,7 +3,11 @@ import { query } from "./_generated/server";
 import type { Id } from "./_generated/dataModel";
 import { claimLabel, claimStatus, stance, voteChoice } from "./schema";
 
-const tally = v.object({ true: v.number(), false: v.number(), unsure: v.number() });
+const tally = v.object({
+  true: v.number(),
+  false: v.number(),
+  unsure: v.number(),
+});
 
 type ClaimListItem = {
   _id: Id<"claims">;
@@ -12,6 +16,7 @@ type ClaimListItem = {
   status: "searching" | "done" | "error";
   revealed: boolean;
   usedMock?: boolean;
+  fromMemory?: boolean;
   label?: "supported" | "contested" | "no_source";
   summary?: string;
   evidence?: {
@@ -41,10 +46,18 @@ export const listForRoom = query({
       status: claimStatus,
       revealed: v.boolean(),
       usedMock: v.optional(v.boolean()),
+      fromMemory: v.optional(v.boolean()),
       label: v.optional(claimLabel),
       summary: v.optional(v.string()),
       evidence: v.optional(
-        v.array(v.object({ url: v.string(), title: v.string(), quote: v.string(), stance })),
+        v.array(
+          v.object({
+            url: v.string(),
+            title: v.string(),
+            quote: v.string(),
+            stance,
+          }),
+        ),
       ),
       tally: v.optional(tally),
       votedCount: v.number(),
@@ -80,6 +93,7 @@ export const listForRoom = query({
         status: claim.status,
         revealed: claim.revealed,
         ...(claim.usedMock !== undefined ? { usedMock: claim.usedMock } : {}),
+        ...(claim.fromMemory ? { fromMemory: true } : {}),
         votedCount: votes.length,
         ...(myVote !== undefined ? { myVote } : {}),
       };
