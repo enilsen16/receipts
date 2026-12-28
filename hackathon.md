@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-28T02:21:46Z
+- **Last updated:** 2026-12-28T02:34:41Z
 
 ## Partner evidence
 
@@ -93,3 +93,16 @@ same thing reuse those sources instead of searching again (marked "Seen
 before"). The AI still judges each new wording, so "Bananas are not berries"
 was labeled correctly from the reused banana sources. Verified on the live
 deployment with paraphrased and negated claims.
+
+### 2026-12-28 - 23164d8
+Fixed claims labeled "No source found" while showing quotes that clearly
+supported them: tighter stance rules, a self-correction pass when the model
+contradicts itself, and a keyword fallback that skips negated claims. Nine
+repeat checks, including a negated claim, all came back correct.
+
+### 2026-12-28 - f3847dd
+Added a "See a finished example" room on the home page, let visitors view
+non-guess rooms without joining, fixed the room header layout on phones, and
+capped the AI labeling step at 60 seconds so a slow model can't stall a claim.
+Checked the home page, rooms, QR popup, and join screen at iPhone size. Added
+a README screenshot.
