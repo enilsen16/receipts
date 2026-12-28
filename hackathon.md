@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-28T04:58:21Z
+- **Last updated:** 2026-12-28T05:13:21Z
 
 ## Partner evidence
 
@@ -70,10 +70,12 @@ errors for dead links. Verified paraphrased and negated claims, Wikipedia
 pages, and phone layouts on the live site (`convex/supermemory.ts`,
 `convex/pipeline.ts`, `src/Home.tsx`).
 
-### 2026-12-28 - ca7009a
+### 2026-12-28 - 865f593
 Security pass: player ids are no longer sent to other browsers, room codes are
 harder to guess, uploads and joins are capped, and the daily check cap is 50.
 Added Sentry error monitoring for the browser (with error replays and source
 maps) and the Convex pipeline. Verified test errors arrived in both Sentry
-projects with readable stack traces, then re-ran a guess round and a recording
-(`convex/rooms.ts`, `src/sentry.ts`, `convex/sentry.ts`).
+projects with readable stack traces, then re-ran a guess round and a recording.
+A slow AI answer can no longer stall claim extraction: calls time out and
+retry, and the step falls back to keyword extraction after 30 seconds
+(`convex/rooms.ts`, `src/sentry.ts`, `convex/sentry.ts`, `convex/llm.ts`).
