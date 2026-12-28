@@ -24,13 +24,18 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
    (`.mp3`, `.m4a`, `.mp4`, … or an `audio/*`/`video/*` content type) are
    transcribed with AssemblyAI speech-to-text (first 15 minutes, speaker
    labels), and other links are scraped with Firecrawl. It then extracts up
-   to five claims. Try the "Podcast clip" example on the home page.
+   to five claims. Try the "Podcast clip" example on the home page, or
+   **Record a conversation** (up to 2 minutes): the browser uploads the audio
+   to Convex file storage (`rooms.generateUploadUrl`) and AssemblyAI
+   transcribes it.
 3. One `checkClaim` action per claim runs in parallel: Firecrawl search →
    pick the best-matching quote from each source → label the claim. Results
    stream into every open browser through Convex live queries.
 4. In guess mode, `claims.listForRoom` hides labels, evidence, and vote
    tallies **server-side** until the round is revealed, so nobody can peek.
    The reveal runs on a Convex scheduled function at the round's deadline.
+   `votes.scoreboard` ranks players by correct guesses (True = Supported,
+   False = Contested, Unsure = No source found) over revealed claims only.
 5. New checks are capped with `@convex-dev/rate-limiter` (4 per browser per
    10 minutes, 20 per hour and 100 per day app-wide) because each check spends
    Firecrawl and LLM credits.

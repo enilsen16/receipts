@@ -2,7 +2,7 @@
 
 - **Project:** Receipts
 - **Event:** Build Break
-- **What it does:** Pulls the checkable claims out of pasted text, a link, or a podcast/video clip (transcribed by AssemblyAI), finds sources for each with Firecrawl, labels them with an LLM through AssemblyAI, and shows live which claims are supported, contested, or unsourced, with an optional vote-before-reveal room.
+- **What it does:** Pulls the checkable claims out of pasted text, a link, a podcast/video clip, or a conversation recorded in the browser (transcribed by AssemblyAI), finds sources for each with Firecrawl, labels them with an LLM through AssemblyAI, and shows live which claims are supported, contested, or unsourced, with an optional vote-before-reveal room.
 - **Live app:** https://jovial-opossum-708.convex.site
 - **Repo:** https://github.com/enilsen16/receipts
 - **Frontend:** Convex static hosting
@@ -13,13 +13,13 @@
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-28T01:32:12Z
+- **Last updated:** 2026-12-28T02:06:20Z
 
 ## Partner evidence
 
 - **Convex:** schema, live queries, mutations, actions, scheduled reveal, and static hosting for the frontend (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/claims.ts`, `convex/votes.ts`, `convex/pipeline.ts`)
 - **Firecrawl:** v2 scrape for pasted links and v2 search for evidence on each claim (`convex/firecrawl.ts`, `convex/pipeline.ts`, `convex/convex.config.ts`)
-- **AssemblyAI:** speech-to-text transcribes podcast and video links with speaker labels (`convex/assemblyai.ts`, `convex/pipeline.ts`); the LLM Gateway extracts claims and labels each one against the Firecrawl sources (`convex/llm.ts`, `convex/convex.config.ts`)
+- **AssemblyAI:** speech-to-text transcribes podcast/video links and in-browser mic recordings with speaker labels (`convex/assemblyai.ts`, `convex/pipeline.ts`); the LLM Gateway extracts claims and labels each one against the Firecrawl sources (`convex/llm.ts`, `convex/convex.config.ts`)
 
 ## Log
 
@@ -76,3 +76,11 @@ claims are pulled out and checked. Added a hosted two-voice demo clip as a
 one-click example. Made the AI labeler retry when it gives a verdict without
 citable quotes. Three parallel runs of the clip labeled all 15 claims
 correctly with sources.
+
+### 2026-12-28 - b300338
+Added "Record a conversation": record up to two minutes in the browser, the
+audio is stored in Convex file storage and transcribed by AssemblyAI, then
+every claim is checked. Added a guess-mode scoreboard (correct guesses per
+player, computed server-side after each reveal) and link-preview cards for
+shared links. Verified a recorded clip end to end (all 5 claims labeled
+correctly) and a two-player round updating the scoreboard live.
