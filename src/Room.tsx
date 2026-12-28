@@ -120,7 +120,9 @@ export default function Room({ code }: { code: string }) {
     api.claims.listForRoom,
     room && effectivePlayerId
       ? { roomId: room._id, playerId: effectivePlayerId }
-      : "skip",
+      : room && !room.guessMode
+        ? { roomId: room._id } // spectators can read non-guess rooms
+        : "skip",
   );
 
   function handleJoined(newPlayerId: PlayerId) {
@@ -150,7 +152,7 @@ export default function Room({ code }: { code: string }) {
 
             {room.status === "error" ? (
               <RoomError room={room} />
-            ) : !effectivePlayerId ? (
+            ) : !effectivePlayerId && room.guessMode ? (
               <JoinRoom room={room} onJoined={handleJoined} />
             ) : room.status === "extracting" ? (
               <ExtractingState stage={room.stage} />
@@ -224,7 +226,7 @@ function RoomHeader({ room }: { room: RoomData }) {
           )}
         </div>
 
-        <div className="flex shrink-0 flex-col items-end gap-2.5">
+        <div className="flex shrink-0 flex-col items-start gap-2.5 sm:items-end">
           <div className="flex items-center gap-2.5">
             <PlayerAvatars players={room.players} />
             <span className="text-xs whitespace-nowrap text-faint">
@@ -520,7 +522,7 @@ function RoomBody({
 }: {
   room: RoomData;
   claims: ClaimItem[] | undefined;
-  playerId: PlayerId;
+  playerId: PlayerId | null; // null = spectator in a non-guess room
   isHost: boolean;
 }) {
   if (claims === undefined) {
@@ -564,7 +566,7 @@ function RoomBody({
 
   return (
     <div className="mt-5 space-y-4">
-      {activeClaim && (
+      {activeClaim && playerId && (
         <ActiveRoundCard
           key={activeClaim._id}
           room={room}
@@ -594,7 +596,9 @@ function RoomBody({
         />
       ))}
 
-      {room.guessMode && <Scoreboard roomId={room._id} playerId={playerId} />}
+      {room.guessMode && playerId && (
+        <Scoreboard roomId={room._id} playerId={playerId} />
+      )}
 
       <ReceiptSummary
         room={room}
@@ -641,7 +645,7 @@ function ClaimCard({
 }: {
   claim: ClaimItem;
   room: RoomData;
-  playerId: PlayerId;
+  playerId: PlayerId | null;
   isHost: boolean;
   roundActive: boolean;
 }) {
@@ -650,7 +654,7 @@ function ClaimCard({
   const [error, setError] = useState<string | null>(null);
 
   async function handleStartRound() {
-    if (busy) return;
+    if (busy || !playerId) return;
     setBusy(true);
     setError(null);
     try {

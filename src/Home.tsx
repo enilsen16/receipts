@@ -23,6 +23,9 @@ import {
 } from "./lib";
 import { Recorder } from "./Recorder";
 
+// A finished room (the demo podcast clip) so visitors see results instantly.
+const SHOWCASE_ROOM = "SPICY-LLAMA";
+
 const EXAMPLES: Array<{ label: string; text: string }> = [
   {
     // Short two-voice clip hosted with the app; AssemblyAI transcribes it.
@@ -163,6 +166,13 @@ export default function Home() {
             checkable claims, search the web for each one, and show you the
             evidence — with quotes and links.
           </p>
+          <a
+            href={roomHash(SHOWCASE_ROOM)}
+            className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-accent transition hover:gap-2.5"
+          >
+            See a finished example
+            <ArrowRightIcon className="h-4 w-4" />
+          </a>
         </section>
 
         <form

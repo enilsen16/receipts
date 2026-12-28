@@ -1,13 +1,19 @@
 # Receipts — show me the receipts
 
-Paste any article, post, or link. Receipts pulls out the checkable claims,
+![Receipts checking a podcast clip: each claim labeled with quotes and links](docs/screenshot.png)
+
+**Try it:** https://jovial-opossum-708.convex.site ·
+[see a finished example](https://jovial-opossum-708.convex.site/#/r/SPICY-LLAMA)
+
+Paste any article, post, link, or podcast clip, or record a conversation. Receipts pulls out the checkable claims,
 searches the web for each one with **Firecrawl**, and shows which claims hold
 up, with quotes and links: **Supported**, **Contested**, or **No source
 found**. It never hands down a truth verdict; it shows its sources.
 
-Turn on **guess mode** and it becomes a live room: share the invite link,
-everyone votes True / False / Unsure on a claim, and the evidence is revealed
-to the whole room at once, along with how the room voted.
+Turn on **guess mode** and it becomes a live room: share the invite link or
+QR code, everyone votes True / False / Unsure on a claim, and the evidence is
+revealed to the whole room at once, along with how the room voted and a live
+scoreboard of who called it.
 
 Built for [Build Break](https://buildbreak.sh) Week 2.
 

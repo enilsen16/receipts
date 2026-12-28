@@ -29,6 +29,15 @@ import {
 } from "./heuristics";
 
 const MAX_SOURCE_TEXT = 8000;
+const LLM_BUDGET_MS = 60_000;
+
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 
 function errorMessage(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
@@ -451,7 +460,12 @@ export const checkClaim = internalAction({
 
       let result;
       try {
-        result = await evaluateClaimWithLLM(info.text, sources);
+        // Cap the whole AI step (retries included) so a slow or rate-limited
+        // model can't leave a claim spinning for minutes.
+        result = await withTimeout(
+          evaluateClaimWithLLM(info.text, sources),
+          LLM_BUDGET_MS,
+        );
       } catch (error) {
         console.warn("LLM claim evaluation failed, using heuristics:", error);
         result = heuristicEvaluateClaim(info.text, sources);
