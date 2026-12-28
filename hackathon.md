@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-28T02:49:25Z
+- **Last updated:** 2026-12-28T04:59:59Z
 
 ## Partner evidence
 
@@ -120,3 +120,12 @@ longer sent to other browsers, room codes are much harder to guess, recording
 uploads have an app-wide cap, and rooms are capped at 30 players with a join
 rate limit. Verified an anonymous visitor sees no ids, the room cap, and a
 full two-player round, recording, and phone layout afterwards.
+
+### 2026-12-28 - ca7009a
+Added Sentry error monitoring. The browser reports crashes and unexpected
+failures with a replay of the errored session, and the Convex pipeline reports
+failed transcriptions, claim checks, LLM calls and Supermemory calls to a
+second project. Deploys upload source maps, so production errors point at the
+original source line. Sent test errors from the live site and backend, saw
+both arrive with readable stack traces, then re-ran a guess round and a mic
+recording.
