@@ -13,7 +13,7 @@
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-28T02:34:41Z
+- **Last updated:** 2026-12-28T02:49:25Z
 
 ## Partner evidence
 
@@ -106,3 +106,16 @@ non-guess rooms without joining, fixed the room header layout on phones, and
 capped the AI labeling step at 60 seconds so a slow model can't stall a claim.
 Checked the home page, rooms, QR popup, and join screen at iPhone size. Added
 a README screenshot.
+
+### 2026-12-28 - f2de71f
+Article links now show a clear error for dead pages, and scraped pages are
+reduced to their prose before claims are pulled out, so link-heavy pages like
+Wikipedia give five real claims instead of one. Re-tested article links,
+every example, dark mode, and unknown room codes on the live site.
+
+### 2026-12-28 - e83df38
+Security pass: player ids (which authorize host actions and votes) are no
+longer sent to other browsers, room codes are much harder to guess, recording
+uploads have an app-wide cap, and rooms are capped at 30 players with a join
+rate limit. Verified an anonymous visitor sees no ids, the room cap, and a
+full two-player round, recording, and phone layout afterwards.
