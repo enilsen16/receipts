@@ -265,6 +265,22 @@ export function defaultSummary(
  * Fallback labeling when Firecrawl returned sources but the LLM call failed.
  * Uses simple token overlap with the source content.
  */
+const NEGATION = /\b(not|never|no|none|cannot|isn't|aren't|wasn't|weren't|doesn't|don't|didn't|can't|won't)\b/i;
+
+/**
+ * Keyword stance for one quote. Returns null for negated claims, where word
+ * overlap can't tell agreement from disagreement.
+ */
+export function quoteStance(claim: string, quote: string): Stance | null {
+  if (NEGATION.test(claim)) return null;
+  const tokens = tokenize(claim);
+  if (tokens.length === 0) return null;
+  if (REFUTE_CUE.test(quote)) return "refutes";
+  const lower = quote.toLowerCase();
+  const hits = tokens.filter((t) => lower.includes(t)).length;
+  return hits / tokens.length >= 0.6 ? "supports" : "context";
+}
+
 export function heuristicEvaluateClaim(claim: string, sources: SourceDoc[]): ClaimResult {
   if (sources.length === 0) {
     return {

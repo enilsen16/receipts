@@ -3,6 +3,7 @@ import { env } from "./_generated/server";
 import {
   defaultSummary,
   hostnameOf,
+  quoteStance,
   type ClaimLabel,
   type ClaimResult,
   type EvidenceItem,
@@ -50,7 +51,10 @@ async function llmEndpoint(): Promise<{
   };
 }
 
-type ChatMessage = { role: "system" | "user"; content: string };
+type ChatMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" && !Array.isArray(value)
@@ -240,7 +244,7 @@ export async function evaluateClaimWithLLM(
     {
       role: "system",
       content:
-        'You check a factual claim against web sources. Return ONLY a JSON object: {"label": "supported" | "contested" | "no_source", "summary": string, "evidence": [{"url": string, "title": string, "quote": string, "stance": "supports" | "refutes" | "context"}]}. Rules: label is "supported" when sources clearly support the claim, "contested" when sources disagree or mostly refute the claim, "no_source" when no source addresses it; summary is 1-2 neutral sentences explaining the label and must never claim certainty or call the claim definitively true/false; at most 3 evidence items; each quote is a short verbatim-ish excerpt (max 220 characters) from that source; each url MUST be one of the provided source urls; stance is "supports", "refutes", or "context". If sources do not address the claim, use label "no_source" and an empty evidence array.',
+        'You check a factual claim against web sources. Return ONLY a JSON object: {"label": "supported" | "contested" | "no_source", "summary": string, "evidence": [{"url": string, "title": string, "quote": string, "stance": "supports" | "refutes" | "context"}]}. Rules: label is "supported" when sources clearly support the claim, "contested" when sources disagree or mostly refute the claim, "no_source" when no source addresses it; summary is 1-2 neutral sentences explaining the label and must never claim certainty or call the claim definitively true/false; at most 3 evidence items; each quote is a short verbatim-ish excerpt (max 220 characters) from that source; each url MUST be one of the provided source urls; stance is "supports" when the quote confirms the claim, "refutes" when it contradicts or debunks it, and "context" only when it is related but neither confirms nor denies it. If any quote confirms or contradicts the claim, the label must be "supported" or "contested", never "no_source". Use "no_source" only when no source addresses the claim, with an empty evidence array.',
     },
     {
       role: "user",
@@ -309,16 +313,47 @@ export async function evaluateClaimWithLLM(
   // evidence (otherwise the claim would be silently downgraded to no_source).
   let parsed: Record<string, unknown> | null = null;
   let evidence: EvidenceItem[] = [];
+  const conversation = [...messages];
   for (let attempt = 0; attempt < 3; attempt++) {
-    const candidate = unwrapVerdict(await callGatewayJson(messages));
+    const candidate = unwrapVerdict(await callGatewayJson(conversation));
     if (!candidate) continue;
     const candidateEvidence = buildEvidence(candidate);
     const claimedLabel = cleanString(candidate.label).toLowerCase();
     parsed = candidate;
     evidence = candidateEvidence;
+    if (claimedLabel === "no_source" && candidateEvidence.length > 0) {
+      // Self-contradiction: "no source" while quoting sources about the
+      // claim. Show the model its answer and ask it to re-judge.
+      conversation.push(
+        { role: "assistant", content: JSON.stringify(candidate) },
+        {
+          role: "user",
+          content:
+            'You labeled this "no_source" but quoted sources that discuss the claim. Re-read each quote: if it confirms the claim, its stance is "supports"; if it contradicts or debunks it, "refutes". Then set the label to "supported" or "contested" accordingly. Use "no_source" only if none of the sources address the claim, with an empty evidence array. Return the corrected JSON object only.',
+        },
+      );
+      continue;
+    }
     if (candidateEvidence.length > 0 || claimedLabel === "no_source") break;
   }
   if (!parsed) throw new Error("LLM response had no label or evidence");
+
+  // Last resort for a model that insists on "no_source" while quoting sources
+  // that discuss the claim: score each quote with the keyword matcher.
+  if (
+    cleanString(parsed.label).toLowerCase() === "no_source" &&
+    evidence.length > 0 &&
+    evidence.every((e) => e.stance === "context")
+  ) {
+    const restanced = evidence.map((e) => ({
+      ...e,
+      stance: quoteStance(claim, e.quote) ?? e.stance,
+    }));
+    if (restanced.some((e) => e.stance !== "context")) {
+      evidence = restanced;
+      parsed = { ...parsed, label: undefined };
+    }
+  }
 
   const labelRaw = cleanString(parsed.label).toLowerCase();
   let label: ClaimLabel | undefined =
