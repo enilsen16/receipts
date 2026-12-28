@@ -1,6 +1,6 @@
 # Receipts — show me the receipts
 
-![Receipts checking a podcast clip: each claim labeled with quotes and links](docs/screenshot.png)
+![Receipts checking a podcast clip: each claim labeled with quotes and links](https://jovial-opossum-708.convex.site/screenshot.png)
 
 **Try it:** https://jovial-opossum-708.convex.site ·
 [see a finished example](https://jovial-opossum-708.convex.site/#/r/SPICY-LLAMA)
