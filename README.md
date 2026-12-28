@@ -46,7 +46,7 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
    `votes.scoreboard` ranks players by correct guesses (True = Supported,
    False = Contested, Unsure = No source found) over revealed claims only.
 5. New checks are capped with `@convex-dev/rate-limiter` (4 per browser per
-   10 minutes, 20 per hour and 100 per day app-wide) because each check spends
+   10 minutes, 20 per hour and 50 per day app-wide) because each check spends
    Firecrawl and LLM credits.
 
 ### Labeling

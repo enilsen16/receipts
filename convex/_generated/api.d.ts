@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as admin from "../admin.js";
 import type * as assemblyai from "../assemblyai.js";
 import type * as claims from "../claims.js";
 import type * as firecrawl from "../firecrawl.js";
@@ -25,6 +26,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  admin: typeof admin;
   assemblyai: typeof assemblyai;
   claims: typeof claims;
   firecrawl: typeof firecrawl;

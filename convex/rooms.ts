@@ -51,7 +51,7 @@ const ANIMALS = [
 // Each check spends Firecrawl credits (1 scrape + up to 5 searches) and LLM
 // calls, so cap how many new checks can start. No auth, so the per-browser key
 // is a localStorage id: it stops casual spam; the global caps protect credits.
-const limiter = new RateLimiter(components.rateLimiter, {
+export const limiter = new RateLimiter(components.rateLimiter, {
   createPerClient: {
     kind: "token bucket",
     rate: 4,
@@ -64,7 +64,7 @@ const limiter = new RateLimiter(components.rateLimiter, {
     period: HOUR,
     capacity: 20,
   },
-  createGlobalDaily: { kind: "fixed window", rate: 100, period: 24 * HOUR },
+  createGlobalDaily: { kind: "fixed window", rate: 50, period: 24 * HOUR },
   uploadGlobalHourly: {
     kind: "token bucket",
     rate: 60,
