@@ -14,13 +14,17 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
 - **Live app:** https://jovial-opossum-708.convex.site
 - **Stack:** Convex (database, realtime queries, mutations, actions, scheduler,
   static hosting) + Firecrawl (URL scraping and web search) + AssemblyAI
-  (LLM Gateway for claim extraction and labeling)
+  (speech-to-text for podcast/video links, and the LLM Gateway for claim
+  extraction and labeling)
 
 ## How it works
 
 1. `rooms.create` stores the room and schedules `pipeline.processRoom`.
-2. `processRoom` scrapes the URL with Firecrawl (if a link was pasted) and
-   extracts up to five claims.
+2. `processRoom` gets the text: pasted text as-is, audio/video links
+   (`.mp3`, `.m4a`, `.mp4`, … or an `audio/*`/`video/*` content type) are
+   transcribed with AssemblyAI speech-to-text (first 15 minutes, speaker
+   labels), and other links are scraped with Firecrawl. It then extracts up
+   to five claims. Try the "Podcast clip" example on the home page.
 3. One `checkClaim` action per claim runs in parallel: Firecrawl search →
    pick the best-matching quote from each source → label the claim. Results
    stream into every open browser through Convex live queries.
