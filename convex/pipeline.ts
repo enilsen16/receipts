@@ -250,8 +250,9 @@ export const processRoom = internalAction({
         internal.pipeline.insertClaims,
         { roomId, claims },
       );
-      for (const claimId of claimIds) {
-        await ctx.scheduler.runAfter(0, internal.pipeline.checkClaim, {
+      // Stagger slightly so free-tier LLM rate limits aren't hit all at once.
+      for (const [i, claimId] of claimIds.entries()) {
+        await ctx.scheduler.runAfter(i * 400, internal.pipeline.checkClaim, {
           claimId,
         });
       }
@@ -295,7 +296,18 @@ export const checkClaim = internalAction({
         return null;
       }
 
-      const sources = await searchWeb(info.text);
+      // Free-tier Firecrawl occasionally returns nothing or 429s under
+      // parallel load; retry before concluding there are no sources.
+      let sources: Awaited<ReturnType<typeof searchWeb>> = [];
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          sources = await searchWeb(info.text);
+          if (sources.length > 0) break;
+        } catch (error) {
+          if (attempt === 2) throw error;
+        }
+        await sleep(1500 * (attempt + 1));
+      }
       if (sources.length === 0) {
         await ctx.runMutation(internal.pipeline.completeClaim, {
           claimId,

@@ -11,6 +11,9 @@ const app = defineApp({
     // Optional OpenAI-compatible LLM. When LLM_API_KEY is absent the app uses
     // the Convex AI Gateway (paid plans), then heuristics.
     LLM_API_KEY: v.optional(v.string()),
+    // AssemblyAI LLM Gateway (partner). Used when LLM_API_KEY is absent.
+    ASSEMBLYAI_API_KEY: v.optional(v.string()),
+    ASSEMBLYAI_LLM_MODEL: v.optional(v.string()), // default: gemma-4-31b
     LLM_BASE_URL: v.optional(v.string()), // default: Fireworks
     LLM_MODEL: v.optional(v.string()),
   },
