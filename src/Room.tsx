@@ -93,11 +93,13 @@ function voteLabel(choice: VoteChoice): string {
 }
 
 export default function Room({ code }: { code: string }) {
-  const room = useQuery(api.rooms.get, { code });
-
   const [storedPlayerId, setStoredPlayerId] = useState<string | null>(() =>
     loadPlayerId(code),
   );
+  const room = useQuery(api.rooms.get, {
+    code,
+    ...(storedPlayerId ? { viewerId: storedPlayerId } : {}),
+  });
   const [justJoinedId, setJustJoinedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -107,14 +109,10 @@ export default function Room({ code }: { code: string }) {
   }, [room, code]);
 
   const playerId = storedPlayerId as PlayerId | null;
-  const isMember =
-    !!room &&
-    !!playerId &&
-    room.players.some((player) => player._id === playerId);
+  const isMember = !!room && !!playerId && room.isMember;
   const effectivePlayerId: PlayerId | null =
     playerId && (isMember || justJoinedId === playerId) ? playerId : null;
-  const isHost =
-    !!room && !!effectivePlayerId && room.hostPlayerId === effectivePlayerId;
+  const isHost = !!room && !!effectivePlayerId && room.isHost;
 
   const claims = useQuery(
     api.claims.listForRoom,
@@ -1074,7 +1072,10 @@ function Scoreboard({
   roomId: RoomData["_id"];
   playerId: PlayerId;
 }) {
-  const board = useQuery(api.votes.scoreboard, { roomId });
+  const board = useQuery(api.votes.scoreboard, {
+    roomId,
+    viewerId: playerId,
+  });
   if (!board || board.rounds === 0 || board.players.length === 0) return null;
   const top = board.players[0].correct;
 
@@ -1091,10 +1092,10 @@ function Scoreboard({
       </div>
       <ol className="divide-y divide-line px-5">
         {board.players.map((player, i) => {
-          const isMe = player.playerId === playerId;
+          const isMe = player.isMe;
           const leader = top > 0 && player.correct === top;
           return (
-            <li key={player.playerId} className="flex items-center gap-3 py-3">
+            <li key={player.key} className="flex items-center gap-3 py-3">
               <span className="w-5 shrink-0 font-mono text-xs text-faint">
                 {i + 1}
               </span>

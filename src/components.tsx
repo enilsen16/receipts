@@ -409,7 +409,7 @@ export function VoteLine({ tally }: { tally: VoteTally }) {
 /* Players                                                                    */
 /* -------------------------------------------------------------------------- */
 
-export type PlayerLike = { _id: string; name: string; color: string };
+export type PlayerLike = { key: string; name: string; color: string };
 
 export function Avatar({
   player,
@@ -448,7 +448,7 @@ export function PlayerAvatars({
       aria-label={`${players.length} in the room`}
     >
       {shown.map((p) => (
-        <Avatar key={p._id} player={p} size="sm" />
+        <Avatar key={p.key} player={p} size="sm" />
       ))}
       {extra > 0 && (
         <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-surface-2 text-[11px] font-medium text-muted ring-2 ring-surface">

@@ -55,12 +55,13 @@ const CORRECT_CHOICE = {
 
 /** Guess mode leaderboard: correct guesses across revealed claims. */
 export const scoreboard = query({
-  args: { roomId: v.id("rooms") },
+  args: { roomId: v.id("rooms"), viewerId: v.optional(v.string()) },
   returns: v.object({
     rounds: v.number(),
     players: v.array(
       v.object({
-        playerId: v.id("players"),
+        key: v.string(),
+        isMe: v.boolean(),
         name: v.string(),
         color: v.string(),
         correct: v.number(),
@@ -68,7 +69,11 @@ export const scoreboard = query({
       }),
     ),
   }),
-  handler: async (ctx, { roomId }) => {
+  handler: async (ctx, { roomId, viewerId: rawViewerId }) => {
+    // Never expose player ids (they authorize votes); report isMe instead.
+    const viewerId = rawViewerId
+      ? ctx.db.normalizeId("players", rawViewerId)
+      : null;
     const room = await ctx.db.get("rooms", roomId);
     if (!room || !room.guessMode) return { rounds: 0, players: [] };
 
@@ -106,7 +111,8 @@ export const scoreboard = query({
       rounds,
       players: players
         .map((p) => ({
-          playerId: p._id,
+          key: String(p._creationTime),
+          isMe: p._id === viewerId,
           name: p.name,
           color: p.color,
           ...stats.get(p._id)!,

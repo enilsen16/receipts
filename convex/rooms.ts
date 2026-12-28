@@ -65,6 +65,13 @@ const limiter = new RateLimiter(components.rateLimiter, {
     capacity: 20,
   },
   createGlobalDaily: { kind: "fixed window", rate: 100, period: 24 * HOUR },
+  uploadGlobalHourly: {
+    kind: "token bucket",
+    rate: 60,
+    period: HOUR,
+    capacity: 30,
+  },
+  joinGlobal: { kind: "token bucket", rate: 600, period: HOUR, capacity: 100 },
   uploadPerClient: {
     kind: "token bucket",
     rate: 6,
@@ -79,6 +86,7 @@ function waitText(ms: number): string {
 }
 
 const MAX_SOURCE_TEXT = 8000;
+const MAX_PLAYERS = 30;
 const MAX_RECORDING_BYTES = 15 * 1024 * 1024;
 const MEDIA_FILE =
   /\.(mp3|m4a|wav|aac|flac|ogg|oga|opus|webm|mp4|m4v|mov|mkv|wma|aiff?|amr)$/i;
@@ -106,8 +114,11 @@ async function pickColorForRoom(
 }
 
 async function generateRoomCode(ctx: MutationCtx): Promise<string> {
+  // A 3-digit suffix makes codes hard to guess (144,000 combinations), since
+  // anyone with a code can view a non-guess room.
   for (let attempt = 0; attempt < 40; attempt++) {
-    const code = `${pick(ADJECTIVES)}-${pick(ANIMALS)}`;
+    const suffix = Math.floor(100 + Math.random() * 900);
+    const code = `${pick(ADJECTIVES)}-${pick(ANIMALS)}-${suffix}`;
     const existing = await ctx.db
       .query("rooms")
       .withIndex("by_code", (q) => q.eq("code", code))
@@ -115,7 +126,7 @@ async function generateRoomCode(ctx: MutationCtx): Promise<string> {
     if (!existing) return code;
   }
   for (let attempt = 0; attempt < 20; attempt++) {
-    const suffix = Math.floor(10 + Math.random() * 90);
+    const suffix = Math.floor(1000 + Math.random() * 9000);
     const code = `${pick(ADJECTIVES)}-${pick(ANIMALS)}-${suffix}`;
     const existing = await ctx.db
       .query("rooms")
@@ -179,6 +190,12 @@ export const generateUploadUrl = mutation({
     if (!status.ok) {
       throw new ConvexError(
         `Too many recordings. Try again in ${waitText(status.retryAfter)}.`,
+      );
+    }
+    const global = await limiter.limit(ctx, "uploadGlobalHourly");
+    if (!global.ok) {
+      throw new ConvexError(
+        `Receipts is busy right now. Try recording again in ${waitText(global.retryAfter)}.`,
       );
     }
     return await ctx.storage.generateUploadUrl();
@@ -278,6 +295,19 @@ export const join = mutation({
     if (!room) {
       throw new ConvexError("Room not found. Check the code and try again.");
     }
+    const existing = await ctx.db
+      .query("players")
+      .withIndex("by_room", (q) => q.eq("roomId", room._id))
+      .take(MAX_PLAYERS);
+    if (existing.length >= MAX_PLAYERS) {
+      throw new ConvexError("This room is full.");
+    }
+    const joinStatus = await limiter.limit(ctx, "joinGlobal");
+    if (!joinStatus.ok) {
+      throw new ConvexError(
+        `Too many people are joining right now. Try again in ${waitText(joinStatus.retryAfter)}.`,
+      );
+    }
     const name = cleanName(args.name, "Guest");
     const color = await pickColorForRoom(ctx, room._id);
     const playerId = await ctx.db.insert("players", {
@@ -289,9 +319,14 @@ export const join = mutation({
   },
 });
 
-/** Live room header: room fields + players. Returns null if code unknown. */
+/**
+ * Live room header: room fields + players. Returns null if code unknown.
+ * Player ids act as bearer tokens for host actions and votes, so they are
+ * never sent to other browsers: the caller passes its own id as `viewerId`
+ * and gets back `isHost` / `isMember` / `isMe` instead.
+ */
 export const get = query({
-  args: { code: v.string() },
+  args: { code: v.string(), viewerId: v.optional(v.string()) },
   returns: v.union(
     v.null(),
     v.object({
@@ -301,14 +336,20 @@ export const get = query({
       sourceText: v.string(),
       sourceUrl: v.optional(v.string()),
       guessMode: v.boolean(),
-      hostPlayerId: v.id("players"),
+      isHost: v.boolean(),
+      isMember: v.boolean(),
       status: roomStatus,
       error: v.optional(v.string()),
       activeClaimId: v.optional(v.id("claims")),
       revealAt: v.optional(v.number()),
       stage: v.optional(v.string()),
       players: v.array(
-        v.object({ _id: v.id("players"), name: v.string(), color: v.string() }),
+        v.object({
+          key: v.string(),
+          name: v.string(),
+          color: v.string(),
+          isMe: v.boolean(),
+        }),
       ),
     }),
   ),
@@ -323,7 +364,10 @@ export const get = query({
     const players = await ctx.db
       .query("players")
       .withIndex("by_room", (q) => q.eq("roomId", room._id))
-      .take(50);
+      .take(MAX_PLAYERS);
+    const viewerId = args.viewerId
+      ? ctx.db.normalizeId("players", args.viewerId)
+      : null;
     return {
       _id: room._id,
       code: room.code,
@@ -331,7 +375,8 @@ export const get = query({
       sourceText: room.sourceText,
       ...(room.sourceUrl !== undefined ? { sourceUrl: room.sourceUrl } : {}),
       guessMode: room.guessMode,
-      hostPlayerId: room.hostPlayerId,
+      isHost: viewerId !== null && room.hostPlayerId === viewerId,
+      isMember: viewerId !== null && players.some((p) => p._id === viewerId),
       status: room.status,
       ...(room.error !== undefined ? { error: room.error } : {}),
       ...(room.activeClaimId !== undefined
@@ -340,9 +385,10 @@ export const get = query({
       ...(room.revealAt !== undefined ? { revealAt: room.revealAt } : {}),
       ...(room.stage !== undefined ? { stage: room.stage } : {}),
       players: players.map((player) => ({
-        _id: player._id,
+        key: String(player._creationTime),
         name: player.name,
         color: player.color,
+        isMe: player._id === viewerId,
       })),
     };
   },
