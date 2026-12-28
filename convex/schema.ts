@@ -47,6 +47,8 @@ export default defineSchema({
     // Guess mode only: the claim currently being voted on and when it reveals.
     activeClaimId: v.optional(v.id("claims")),
     revealAt: v.optional(v.number()),
+    // Progress note while extracting, e.g. "transcribing" for audio links.
+    stage: v.optional(v.string()),
   }).index("by_code", ["code"]),
 
   players: defineTable({

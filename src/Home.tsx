@@ -23,6 +23,11 @@ import {
 
 const EXAMPLES: Array<{ label: string; text: string }> = [
   {
+    // Short two-voice clip hosted with the app; AssemblyAI transcribes it.
+    label: "Podcast clip 🎧",
+    text: `${window.location.origin}/demo/morning-mix.m4a`,
+  },
+  {
     label: "Viral post",
     text: "The Great Wall of China is the only man-made structure visible from space. Honey found in ancient Egyptian tombs is still edible after thousands of years. And most developers write their best code after midnight.",
   },
@@ -121,9 +126,9 @@ export default function Home() {
             Show me the <span className="text-accent">receipts.</span>
           </h1>
           <p className="mt-4 max-w-[540px] text-[16px] leading-relaxed text-muted sm:text-[17px]">
-            Paste an article, post, or link. We pull out the checkable claims,
-            search the web for each one, and show you the evidence — with quotes
-            and links.
+            Paste an article, post, link, or podcast clip. We pull out the
+            checkable claims, search the web for each one, and show you the
+            evidence — with quotes and links.
           </p>
         </section>
 
@@ -146,7 +151,7 @@ export default function Home() {
               if (formError) setFormError(null);
             }}
             rows={6}
-            placeholder="Paste an article, post, or link…"
+            placeholder="Paste an article, post, link, or podcast/video file URL…"
             className={cx(
               inputClasses,
               "min-h-[150px] resize-y p-4 text-[15px] leading-relaxed",

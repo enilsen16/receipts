@@ -114,9 +114,7 @@ export default function Room({ code }: { code: string }) {
   const effectivePlayerId: PlayerId | null =
     playerId && (isMember || justJoinedId === playerId) ? playerId : null;
   const isHost =
-    !!room &&
-    !!effectivePlayerId &&
-    room.hostPlayerId === effectivePlayerId;
+    !!room && !!effectivePlayerId && room.hostPlayerId === effectivePlayerId;
 
   const claims = useQuery(
     api.claims.listForRoom,
@@ -135,10 +133,7 @@ export default function Room({ code }: { code: string }) {
     <div className="mx-auto flex min-h-dvh w-full max-w-[760px] flex-col px-5 sm:px-6">
       <header className="flex items-center justify-between py-5">
         <Logo />
-        <a
-          href="#/"
-          className={cx(buttonClasses("ghost", "sm"), "gap-1.5")}
-        >
+        <a href="#/" className={cx(buttonClasses("ghost", "sm"), "gap-1.5")}>
           <ArrowRightIcon className="h-3.5 w-3.5 rotate-180" />
           New check
         </a>
@@ -158,7 +153,7 @@ export default function Room({ code }: { code: string }) {
             ) : !effectivePlayerId ? (
               <JoinRoom room={room} onJoined={handleJoined} />
             ) : room.status === "extracting" ? (
-              <ExtractingState />
+              <ExtractingState stage={room.stage} />
             ) : (
               <RoomBody
                 room={room}
@@ -242,10 +237,10 @@ function RoomHeader({ room }: { room: RoomData }) {
       {room.sourceText.trim() && (
         <details className="group mt-3 text-xs">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-faint transition select-none hover:text-muted [&::-webkit-details-marker]:hidden">
-            <span className="transition-transform group-open:rotate-90">
-              ›
-            </span>
-            Show source text
+            <span className="transition-transform group-open:rotate-90">›</span>
+            {room.title.startsWith("Audio:")
+              ? "Show transcript"
+              : "Show source text"}
           </summary>
           <p className="mt-2 max-h-40 overflow-auto rounded-lg border border-line bg-bg/50 p-3 leading-relaxed break-words whitespace-pre-wrap text-muted">
             {preview}
@@ -299,8 +294,7 @@ function JoinRoom({
         </div>
         <div className="min-w-0">
           <h2 className="text-base font-semibold tracking-tight text-fg">
-            Join room{" "}
-            <span className="font-mono text-accent">{room.code}</span>
+            Join room <span className="font-mono text-accent">{room.code}</span>
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">
             {room.players.length === 1
@@ -366,7 +360,9 @@ function JoinRoom({
       <div className="mt-4 flex items-center gap-2">
         <PlayerAvatars players={room.players} />
         <span className="text-xs text-faint">
-          {room.players.length === 1 ? "Waiting for you" : "Already in the room"}
+          {room.players.length === 1
+            ? "Waiting for you"
+            : "Already in the room"}
         </span>
       </div>
     </section>
@@ -417,10 +413,7 @@ function RoomError({ room }: { room: RoomData }) {
             {room.error ||
               "Something went wrong while reading the text and pulling out claims."}
           </p>
-          <a
-            href="#/"
-            className={cx(buttonClasses("secondary", "md"), "mt-4")}
-          >
+          <a href="#/" className={cx(buttonClasses("secondary", "md"), "mt-4")}>
             Back to home
           </a>
         </div>
@@ -463,7 +456,8 @@ function RoomLoading() {
   );
 }
 
-function ExtractingState() {
+function ExtractingState({ stage }: { stage?: string }) {
+  const transcribing = stage === "transcribing";
   return (
     <div className="mt-5 animate-rise">
       <div className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
@@ -473,11 +467,14 @@ function ExtractingState() {
           </div>
           <div>
             <p className="text-[15px] font-medium text-fg">
-              Reading the text and pulling out claims…
+              {transcribing
+                ? "Transcribing the audio with AssemblyAI…"
+                : "Reading the text and pulling out claims…"}
             </p>
             <p className="mt-0.5 text-sm text-muted">
-              This usually takes a few seconds. Claims will appear as soon as
-              they're found.
+              {transcribing
+                ? "Short clips take about 15–30 seconds. Claims will appear once the transcript is ready."
+                : "This usually takes a few seconds. Claims will appear as soon as they're found."}
             </p>
           </div>
         </div>
@@ -544,10 +541,7 @@ function RoomBody({
           We couldn't find any concrete factual claims in this source. Try
           pasting a longer excerpt or a different link.
         </p>
-        <a
-          href="#/"
-          className={cx(buttonClasses("secondary", "md"), "mt-4")}
-        >
+        <a href="#/" className={cx(buttonClasses("secondary", "md"), "mt-4")}>
           Try another source
         </a>
       </div>

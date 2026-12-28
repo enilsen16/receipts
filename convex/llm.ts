@@ -247,44 +247,78 @@ export async function evaluateClaimWithLLM(
       content: `Claim: ${claim}\n\nSources:\n${sourceBlock}`,
     },
   ];
+  // Models sometimes cite a source by number or with a slightly different URL
+  // (trailing slash, www, tracking params). Match leniently, but only ever
+  // to one of the provided sources.
+  const normUrl = (raw: string) =>
+    raw
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, "")
+      .replace(/^www\./, "")
+      .replace(/[?#].*$/, "")
+      .replace(/\/+$/, "");
+  const byNorm = new Map(usable.map((source) => [normUrl(source.url), source]));
+  const matchSource = (value: unknown) => {
+    const raw = cleanString(value);
+    const index = /^\[?(\d{1,2})\]?$/.exec(raw);
+    if (index) return usable[Number(index[1]) - 1];
+    return byNorm.get(normUrl(raw));
+  };
+
+  const buildEvidence = (parsed: Record<string, unknown>): EvidenceItem[] => {
+    const rawEvidence = Array.isArray(parsed.evidence) ? parsed.evidence : [];
+    const evidence: EvidenceItem[] = [];
+    const seenEvidence = new Set<string>();
+    for (const item of rawEvidence) {
+      const record = asRecord(item);
+      if (!record) continue;
+      const source = matchSource(record.url);
+      if (!source) continue;
+      const url = source.url;
+
+      const stanceRaw = cleanString(record.stance).toLowerCase();
+      const stance: Stance =
+        stanceRaw === "supports" ||
+        stanceRaw === "refutes" ||
+        stanceRaw === "context"
+          ? stanceRaw
+          : "context";
+
+      let quote = cleanString(record.quote);
+      if (!quote)
+        quote = cleanString(source.description || source.markdown).slice(
+          0,
+          200,
+        );
+      if (quote.length > 220) quote = `${quote.slice(0, 217).trimEnd()}...`;
+      if (!quote) continue;
+
+      const title =
+        cleanString(record.title) || source.title || hostnameOf(url);
+      const key = `${url}|${quote}`;
+      if (seenEvidence.has(key)) continue;
+      seenEvidence.add(key);
+      evidence.push({ url, title, quote, stance });
+      if (evidence.length >= 3) break;
+    }
+    return evidence;
+  };
+
+  // Retry when the answer is unusable, or claims a verdict with no citable
+  // evidence (otherwise the claim would be silently downgraded to no_source).
   let parsed: Record<string, unknown> | null = null;
-  for (let attempt = 0; attempt < 3 && !parsed; attempt++) {
-    parsed = unwrapVerdict(await callGatewayJson(messages));
+  let evidence: EvidenceItem[] = [];
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const candidate = unwrapVerdict(await callGatewayJson(messages));
+    if (!candidate) continue;
+    const candidateEvidence = buildEvidence(candidate);
+    const claimedLabel = cleanString(candidate.label).toLowerCase();
+    parsed = candidate;
+    evidence = candidateEvidence;
+    if (candidateEvidence.length > 0 || claimedLabel === "no_source") break;
   }
   if (!parsed) throw new Error("LLM response had no label or evidence");
-
-  const allowed = new Map(usable.map((source) => [source.url, source]));
-  const rawEvidence = Array.isArray(parsed.evidence) ? parsed.evidence : [];
-  const evidence: EvidenceItem[] = [];
-  const seenEvidence = new Set<string>();
-  for (const item of rawEvidence) {
-    const record = asRecord(item);
-    if (!record) continue;
-    const url = cleanString(record.url);
-    const source = allowed.get(url);
-    if (!source) continue;
-
-    const stanceRaw = cleanString(record.stance).toLowerCase();
-    const stance: Stance =
-      stanceRaw === "supports" ||
-      stanceRaw === "refutes" ||
-      stanceRaw === "context"
-        ? stanceRaw
-        : "context";
-
-    let quote = cleanString(record.quote);
-    if (!quote)
-      quote = cleanString(source.description || source.markdown).slice(0, 200);
-    if (quote.length > 220) quote = `${quote.slice(0, 217).trimEnd()}...`;
-    if (!quote) continue;
-
-    const title = cleanString(record.title) || source.title || hostnameOf(url);
-    const key = `${url}|${quote}`;
-    if (seenEvidence.has(key)) continue;
-    seenEvidence.add(key);
-    evidence.push({ url, title, quote, stance });
-    if (evidence.length >= 3) break;
-  }
 
   const labelRaw = cleanString(parsed.label).toLowerCase();
   let label: ClaimLabel | undefined =

@@ -8,6 +8,12 @@ import { internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { claimLabel, stance } from "./schema";
 import { hasFirecrawlKey, scrapeUrl, searchWeb } from "./firecrawl";
+import {
+  hasAssemblyAIKey,
+  isMediaContentType,
+  looksLikeMediaUrl,
+  transcribeUrl,
+} from "./assemblyai";
 import { extractClaimsWithLLM, evaluateClaimWithLLM } from "./llm";
 import {
   buildMockResult,
@@ -76,6 +82,17 @@ export const setRoomSourceText = internalMutation({
     const room = await ctx.db.get("rooms", roomId);
     if (!room) return null;
     await ctx.db.patch("rooms", roomId, { sourceText });
+    return null;
+  },
+});
+
+export const setRoomStage = internalMutation({
+  args: { roomId: v.id("rooms"), stage: v.optional(v.string()) },
+  returns: v.null(),
+  handler: async (ctx, { roomId, stage }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    if (!room) return null;
+    await ctx.db.patch("rooms", roomId, { stage });
     return null;
   },
 });
@@ -194,7 +211,39 @@ export const processRoom = internalAction({
 
       let text = room.sourceText;
 
-      if (room.sourceUrl) {
+      const isMedia =
+        room.sourceUrl !== undefined &&
+        hasAssemblyAIKey() &&
+        (looksLikeMediaUrl(room.sourceUrl) ||
+          (await isMediaContentType(room.sourceUrl)));
+
+      if (room.sourceUrl && isMedia) {
+        // Podcast / video link: AssemblyAI speech-to-text, then the usual flow.
+        await ctx.runMutation(internal.pipeline.setRoomStage, {
+          roomId,
+          stage: "transcribing",
+        });
+        try {
+          text = (await transcribeUrl(room.sourceUrl)).slice(
+            0,
+            MAX_SOURCE_TEXT,
+          );
+          await ctx.runMutation(internal.pipeline.setRoomSourceText, {
+            roomId,
+            sourceText: text,
+          });
+          await ctx.runMutation(internal.pipeline.setRoomStage, {
+            roomId,
+            stage: "extracting",
+          });
+        } catch (error) {
+          await ctx.runMutation(internal.pipeline.setRoomError, {
+            roomId,
+            error: `Couldn't transcribe that audio: ${errorMessage(error)}`,
+          });
+          return null;
+        }
+      } else if (room.sourceUrl) {
         if (!hasFirecrawlKey()) {
           await ctx.runMutation(internal.pipeline.setRoomError, {
             roomId,

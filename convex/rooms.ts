@@ -52,8 +52,18 @@ const ANIMALS = [
 // calls, so cap how many new checks can start. No auth, so the per-browser key
 // is a localStorage id: it stops casual spam; the global caps protect credits.
 const limiter = new RateLimiter(components.rateLimiter, {
-  createPerClient: { kind: "token bucket", rate: 4, period: 10 * MINUTE, capacity: 4 },
-  createGlobalHourly: { kind: "token bucket", rate: 20, period: HOUR, capacity: 20 },
+  createPerClient: {
+    kind: "token bucket",
+    rate: 4,
+    period: 10 * MINUTE,
+    capacity: 4,
+  },
+  createGlobalHourly: {
+    kind: "token bucket",
+    rate: 20,
+    period: HOUR,
+    capacity: 20,
+  },
   createGlobalDaily: { kind: "fixed window", rate: 100, period: 24 * HOUR },
 });
 
@@ -63,6 +73,8 @@ function waitText(ms: number): string {
 }
 
 const MAX_SOURCE_TEXT = 8000;
+const MEDIA_FILE =
+  /\.(mp3|m4a|wav|aac|flac|ogg|oga|opus|webm|mp4|m4v|mov|mkv|wma|aiff?|amr)$/i;
 const MAX_NAME_LENGTH = 40;
 
 function pick<T>(items: T[]): T {
@@ -133,6 +145,10 @@ function parseUrlInput(input: string): string | null {
 function makeTitle(text: string, url: string | null): string {
   if (url) {
     try {
+      const file = decodeURIComponent(
+        new URL(url).pathname.split("/").pop() ?? "",
+      );
+      if (MEDIA_FILE.test(file)) return `Audio: ${file}`;
       const host = new URL(url).hostname.replace(/^www\./, "");
       return host || "Shared link";
     } catch {
@@ -153,7 +169,11 @@ export const create = mutation({
     guessMode: v.boolean(),
     clientId: v.optional(v.string()), // per-browser id for rate limiting
   },
-  returns: v.object({ roomId: v.id("rooms"), code: v.string(), playerId: v.id("players") }),
+  returns: v.object({
+    roomId: v.id("rooms"),
+    code: v.string(),
+    playerId: v.id("players"),
+  }),
   handler: async (ctx, args) => {
     const rawInput = args.input.trim();
     if (!rawInput) {
@@ -249,7 +269,10 @@ export const get = query({
       error: v.optional(v.string()),
       activeClaimId: v.optional(v.id("claims")),
       revealAt: v.optional(v.number()),
-      players: v.array(v.object({ _id: v.id("players"), name: v.string(), color: v.string() })),
+      stage: v.optional(v.string()),
+      players: v.array(
+        v.object({ _id: v.id("players"), name: v.string(), color: v.string() }),
+      ),
     }),
   ),
   handler: async (ctx, args) => {
@@ -278,6 +301,7 @@ export const get = query({
         ? { activeClaimId: room.activeClaimId }
         : {}),
       ...(room.revealAt !== undefined ? { revealAt: room.revealAt } : {}),
+      ...(room.stage !== undefined ? { stage: room.stage } : {}),
       players: players.map((player) => ({
         _id: player._id,
         name: player.name,
@@ -299,7 +323,8 @@ export const startRound = mutation({
   handler: async (ctx, args) => {
     const room = await ctx.db.get("rooms", args.roomId);
     if (!room) throw new ConvexError("Room not found.");
-    if (!room.guessMode) throw new ConvexError("Guess mode is off for this room.");
+    if (!room.guessMode)
+      throw new ConvexError("Guess mode is off for this room.");
     if (room.hostPlayerId !== args.playerId) {
       throw new ConvexError("Only the host can start a round.");
     }
@@ -308,7 +333,9 @@ export const startRound = mutation({
       throw new ConvexError("Claim not found in this room.");
     }
     if (claim.status !== "done") {
-      throw new ConvexError("Wait for this claim to finish loading before starting a round.");
+      throw new ConvexError(
+        "Wait for this claim to finish loading before starting a round.",
+      );
     }
     if (claim.revealed) {
       throw new ConvexError("This claim has already been revealed.");
@@ -340,7 +367,8 @@ export const revealNow = mutation({
   handler: async (ctx, args) => {
     const room = await ctx.db.get("rooms", args.roomId);
     if (!room) throw new ConvexError("Room not found.");
-    if (!room.guessMode) throw new ConvexError("Guess mode is off for this room.");
+    if (!room.guessMode)
+      throw new ConvexError("Guess mode is off for this room.");
     if (room.hostPlayerId !== args.playerId) {
       throw new ConvexError("Only the host can reveal the claim.");
     }
