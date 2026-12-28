@@ -49,6 +49,8 @@ export default defineSchema({
     revealAt: v.optional(v.number()),
     // Progress note while extracting, e.g. "transcribing" for audio links.
     stage: v.optional(v.string()),
+    // Mic recording uploaded from the browser (transcribed by AssemblyAI).
+    audioStorageId: v.optional(v.id("_storage")),
   }).index("by_code", ["code"]),
 
   players: defineTable({
@@ -82,6 +84,5 @@ export default defineSchema({
     claimId: v.id("claims"),
     playerId: v.id("players"),
     choice: voteChoice,
-  })
-    .index("by_claim_and_player", ["claimId", "playerId"]),
+  }).index("by_claim_and_player", ["claimId", "playerId"]),
 });

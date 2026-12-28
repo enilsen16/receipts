@@ -1,10 +1,14 @@
 import { ConvexError, v } from "convex/values";
-import { mutation } from "./_generated/server";
+import { mutation, query } from "./_generated/server";
 import { voteChoice } from "./schema";
 
 /** Cast or change a vote. Rejected once the claim is revealed. */
 export const cast = mutation({
-  args: { claimId: v.id("claims"), playerId: v.id("players"), choice: voteChoice },
+  args: {
+    claimId: v.id("claims"),
+    playerId: v.id("players"),
+    choice: voteChoice,
+  },
   returns: v.null(),
   handler: async (ctx, args) => {
     const claim = await ctx.db.get("claims", args.claimId);
@@ -40,5 +44,75 @@ export const cast = mutation({
       });
     }
     return null;
+  },
+});
+
+const CORRECT_CHOICE = {
+  supported: "true",
+  contested: "false",
+  no_source: "unsure",
+} as const;
+
+/** Guess mode leaderboard: correct guesses across revealed claims. */
+export const scoreboard = query({
+  args: { roomId: v.id("rooms") },
+  returns: v.object({
+    rounds: v.number(),
+    players: v.array(
+      v.object({
+        playerId: v.id("players"),
+        name: v.string(),
+        color: v.string(),
+        correct: v.number(),
+        played: v.number(),
+      }),
+    ),
+  }),
+  handler: async (ctx, { roomId }) => {
+    const room = await ctx.db.get("rooms", roomId);
+    if (!room || !room.guessMode) return { rounds: 0, players: [] };
+
+    const players = await ctx.db
+      .query("players")
+      .withIndex("by_room", (q) => q.eq("roomId", roomId))
+      .take(50);
+    const claims = await ctx.db
+      .query("claims")
+      .withIndex("by_room", (q) => q.eq("roomId", roomId))
+      .take(50);
+
+    const stats = new Map(
+      players.map((p) => [p._id, { correct: 0, played: 0 }]),
+    );
+    let rounds = 0;
+    for (const claim of claims) {
+      // Only score revealed claims, so labels never leak before the reveal.
+      if (!claim.revealed || !claim.label) continue;
+      const votes = await ctx.db
+        .query("votes")
+        .withIndex("by_claim_and_player", (q) => q.eq("claimId", claim._id))
+        .take(500);
+      if (votes.length === 0) continue;
+      rounds++;
+      for (const vote of votes) {
+        const s = stats.get(vote.playerId);
+        if (!s) continue;
+        s.played++;
+        if (vote.choice === CORRECT_CHOICE[claim.label]) s.correct++;
+      }
+    }
+
+    return {
+      rounds,
+      players: players
+        .map((p) => ({
+          playerId: p._id,
+          name: p.name,
+          color: p.color,
+          ...stats.get(p._id)!,
+        }))
+        .filter((p) => p.played > 0)
+        .sort((a, b) => b.correct - a.correct || a.played - b.played),
+    };
   },
 });

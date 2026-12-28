@@ -36,12 +36,16 @@ export const getRoomForProcessing = internalQuery({
     v.object({
       sourceText: v.string(),
       sourceUrl: v.optional(v.string()),
+      audioUrl: v.optional(v.string()),
     }),
   ),
   handler: async (ctx, { roomId }) => {
     const room = await ctx.db.get("rooms", roomId);
     if (!room) return null;
-    return { sourceText: room.sourceText, sourceUrl: room.sourceUrl };
+    const audioUrl = room.audioStorageId
+      ? ((await ctx.storage.getUrl(room.audioStorageId)) ?? undefined)
+      : undefined;
+    return { sourceText: room.sourceText, sourceUrl: room.sourceUrl, audioUrl };
   },
 });
 
@@ -211,23 +215,23 @@ export const processRoom = internalAction({
 
       let text = room.sourceText;
 
-      const isMedia =
-        room.sourceUrl !== undefined &&
+      const mediaUrl =
+        room.audioUrl ??
+        (room.sourceUrl !== undefined &&
         hasAssemblyAIKey() &&
         (looksLikeMediaUrl(room.sourceUrl) ||
-          (await isMediaContentType(room.sourceUrl)));
+          (await isMediaContentType(room.sourceUrl)))
+          ? room.sourceUrl
+          : undefined);
 
-      if (room.sourceUrl && isMedia) {
+      if (mediaUrl) {
         // Podcast / video link: AssemblyAI speech-to-text, then the usual flow.
         await ctx.runMutation(internal.pipeline.setRoomStage, {
           roomId,
           stage: "transcribing",
         });
         try {
-          text = (await transcribeUrl(room.sourceUrl)).slice(
-            0,
-            MAX_SOURCE_TEXT,
-          );
+          text = (await transcribeUrl(mediaUrl)).slice(0, MAX_SOURCE_TEXT);
           await ctx.runMutation(internal.pipeline.setRoomSourceText, {
             roomId,
             sourceText: text,

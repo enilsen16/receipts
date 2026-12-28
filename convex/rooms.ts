@@ -65,6 +65,12 @@ const limiter = new RateLimiter(components.rateLimiter, {
     capacity: 20,
   },
   createGlobalDaily: { kind: "fixed window", rate: 100, period: 24 * HOUR },
+  uploadPerClient: {
+    kind: "token bucket",
+    rate: 6,
+    period: 10 * MINUTE,
+    capacity: 6,
+  },
 });
 
 function waitText(ms: number): string {
@@ -73,6 +79,7 @@ function waitText(ms: number): string {
 }
 
 const MAX_SOURCE_TEXT = 8000;
+const MAX_RECORDING_BYTES = 15 * 1024 * 1024;
 const MEDIA_FILE =
   /\.(mp3|m4a|wav|aac|flac|ogg|oga|opus|webm|mp4|m4v|mov|mkv|wma|aiff?|amr)$/i;
 const MAX_NAME_LENGTH = 40;
@@ -161,13 +168,31 @@ function makeTitle(text: string, url: string | null): string {
   return `${oneLine.slice(0, 60).trimEnd()}…`;
 }
 
-/** Create a room from pasted text or a URL. Kicks off internal.pipeline.processRoom. */
+/** Upload URL for a mic recording; pass the resulting storageId to create. */
+export const generateUploadUrl = mutation({
+  args: { clientId: v.optional(v.string()) },
+  returns: v.string(),
+  handler: async (ctx, args) => {
+    const status = await limiter.limit(ctx, "uploadPerClient", {
+      key: (args.clientId ?? "anonymous").slice(0, 64),
+    });
+    if (!status.ok) {
+      throw new ConvexError(
+        `Too many recordings. Try again in ${waitText(status.retryAfter)}.`,
+      );
+    }
+    return await ctx.storage.generateUploadUrl();
+  },
+});
+
+/** Create a room from pasted text, a URL, or a mic recording. Kicks off internal.pipeline.processRoom. */
 export const create = mutation({
   args: {
     hostName: v.string(),
     input: v.string(), // pasted text OR a single http(s) URL
     guessMode: v.boolean(),
     clientId: v.optional(v.string()), // per-browser id for rate limiting
+    audioStorageId: v.optional(v.id("_storage")), // mic recording
   },
   returns: v.object({
     roomId: v.id("rooms"),
@@ -176,7 +201,16 @@ export const create = mutation({
   }),
   handler: async (ctx, args) => {
     const rawInput = args.input.trim();
-    if (!rawInput) {
+    if (args.audioStorageId) {
+      const file = await ctx.db.system.get("_storage", args.audioStorageId);
+      if (!file)
+        throw new ConvexError("That recording didn't upload. Try again.");
+      if (file.size > MAX_RECORDING_BYTES) {
+        throw new ConvexError(
+          "That recording is too long. Keep it under 2 minutes.",
+        );
+      }
+    } else if (!rawInput) {
       throw new ConvexError("Paste some text or a URL first.");
     }
 
@@ -197,10 +231,12 @@ export const create = mutation({
         );
       }
     }
-    const url = parseUrlInput(rawInput);
+    const url = args.audioStorageId ? null : parseUrlInput(rawInput);
     const cappedInput = rawInput.slice(0, MAX_SOURCE_TEXT);
-    const sourceText = url ? "" : cappedInput;
-    const title = makeTitle(url ? "" : cappedInput, url);
+    const sourceText = url || args.audioStorageId ? "" : cappedInput;
+    const title = args.audioStorageId
+      ? "Audio: voice recording"
+      : makeTitle(url ? "" : cappedInput, url);
     const hostName = cleanName(args.hostName, "Host");
 
     const playerId = await ctx.db.insert("players", {
@@ -217,6 +253,7 @@ export const create = mutation({
       hostPlayerId: playerId,
       status: "extracting",
       ...(url ? { sourceUrl: url } : {}),
+      ...(args.audioStorageId ? { audioStorageId: args.audioStorageId } : {}),
     });
 
     await ctx.db.patch("players", playerId, { roomId });

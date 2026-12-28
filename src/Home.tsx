@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../convex/_generated/api";
+import type { Id } from "../convex/_generated/dataModel";
 import {
   ArrowRightIcon,
   ErrorNotice,
@@ -20,6 +21,7 @@ import {
   saveName,
   savePlayerId,
 } from "./lib";
+import { Recorder } from "./Recorder";
 
 const EXAMPLES: Array<{ label: string; text: string }> = [
   {
@@ -46,6 +48,7 @@ const inputClasses =
 
 export default function Home() {
   const createRoom = useMutation(api.rooms.create);
+  const generateUploadUrl = useMutation(api.rooms.generateUploadUrl);
 
   const [text, setText] = useState("");
   const [name, setName] = useState<string>(() => loadName());
@@ -86,6 +89,36 @@ export default function Home() {
         input,
         guessMode,
         clientId: clientId(),
+      });
+      savePlayerId(result.code, result.playerId);
+      navigate(roomHash(result.code));
+    } catch (err) {
+      setFormError(errorMessage(err));
+      setSubmitting(false);
+    }
+  }
+
+  async function handleRecording(blob: Blob) {
+    if (submitting) return;
+    const hostName = name.trim() || "Guest";
+    setSubmitting(true);
+    setFormError(null);
+    try {
+      saveName(hostName);
+      const uploadUrl = await generateUploadUrl({ clientId: clientId() });
+      const res = await fetch(uploadUrl, {
+        method: "POST",
+        headers: { "Content-Type": blob.type || "audio/webm" },
+        body: blob,
+      });
+      if (!res.ok) throw new Error("The recording didn't upload. Try again.");
+      const { storageId } = (await res.json()) as { storageId: Id<"_storage"> };
+      const result = await createRoom({
+        hostName,
+        input: "",
+        guessMode,
+        clientId: clientId(),
+        audioStorageId: storageId,
       });
       savePlayerId(result.code, result.playerId);
       navigate(roomHash(result.code));
@@ -172,6 +205,23 @@ export default function Home() {
                 {example.label}
               </button>
             ))}
+          </div>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-faint">
+              Or check what's being said:
+            </span>
+            <Recorder
+              disabled={submitting}
+              onRecorded={(blob) => void handleRecording(blob)}
+              onError={setFormError}
+            />
+            {submitting && (
+              <span className="inline-flex items-center gap-1.5 text-xs text-muted">
+                <Spinner className="h-3.5 w-3.5 text-accent" />
+                Starting…
+              </span>
+            )}
           </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2">

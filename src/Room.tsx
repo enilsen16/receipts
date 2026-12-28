@@ -216,7 +216,11 @@ function RoomHeader({ room }: { room: RoomData }) {
               <ExternalIcon className="h-3 w-3 shrink-0" />
             </a>
           ) : (
-            <p className="mt-1 text-xs text-faint">From pasted text</p>
+            <p className="mt-1 text-xs text-faint">
+              {room.title.startsWith("Audio:")
+                ? "From a mic recording"
+                : "From pasted text"}
+            </p>
           )}
         </div>
 
@@ -589,6 +593,8 @@ function RoomBody({
           roundActive={!!room.activeClaimId}
         />
       ))}
+
+      {room.guessMode && <Scoreboard roomId={room._id} playerId={playerId} />}
 
       <ReceiptSummary
         room={room}
@@ -1043,6 +1049,72 @@ function ActiveRoundCard({
 /* -------------------------------------------------------------------------- */
 /* Receipt summary                                                            */
 /* -------------------------------------------------------------------------- */
+
+function Scoreboard({
+  roomId,
+  playerId,
+}: {
+  roomId: RoomData["_id"];
+  playerId: PlayerId;
+}) {
+  const board = useQuery(api.votes.scoreboard, { roomId });
+  if (!board || board.rounds === 0 || board.players.length === 0) return null;
+  const top = board.players[0].correct;
+
+  return (
+    <section className="animate-rise overflow-hidden rounded-2xl border border-line bg-surface">
+      <div className="flex items-center justify-between border-b border-line px-5 py-4">
+        <div className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.22em] text-muted uppercase">
+          <span aria-hidden="true">🏆</span>
+          Scoreboard
+        </div>
+        <span className="text-xs text-faint">
+          {board.rounds} {board.rounds === 1 ? "round" : "rounds"} revealed
+        </span>
+      </div>
+      <ol className="divide-y divide-line px-5">
+        {board.players.map((player, i) => {
+          const isMe = player.playerId === playerId;
+          const leader = top > 0 && player.correct === top;
+          return (
+            <li key={player.playerId} className="flex items-center gap-3 py-3">
+              <span className="w-5 shrink-0 font-mono text-xs text-faint">
+                {i + 1}
+              </span>
+              <span
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold text-white"
+                style={{ backgroundColor: player.color }}
+              >
+                {player.name.slice(0, 2).toUpperCase()}
+              </span>
+              <span className="min-w-0 flex-1 truncate text-sm font-medium text-fg">
+                {player.name}
+                {isMe && (
+                  <span className="ml-1.5 text-xs text-faint">(you)</span>
+                )}
+                {leader && (
+                  <span className="ml-1.5" aria-label="leader">
+                    👑
+                  </span>
+                )}
+              </span>
+              <span className="font-mono text-sm text-fg tabular-nums">
+                {player.correct}/{player.played}
+                <span className="ml-1 font-sans text-xs text-faint">
+                  correct
+                </span>
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="border-t border-line px-5 py-2.5 text-[11px] text-faint">
+        A guess counts if True matches Supported, False matches Contested, or
+        Unsure matches No source found.
+      </p>
+    </section>
+  );
+}
 
 function ReceiptSummary({
   room,
