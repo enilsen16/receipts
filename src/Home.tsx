@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { reportError } from "./sentry";
 import {
   ArrowRightIcon,
   ErrorNotice,
@@ -96,6 +97,7 @@ export default function Home() {
       savePlayerId(result.code, result.playerId);
       navigate(roomHash(result.code));
     } catch (err) {
+      reportError(err, "create");
       setFormError(errorMessage(err));
       setSubmitting(false);
     }
@@ -126,6 +128,7 @@ export default function Home() {
       savePlayerId(result.code, result.playerId);
       navigate(roomHash(result.code));
     } catch (err) {
+      reportError(err, "record");
       setFormError(errorMessage(err));
       setSubmitting(false);
     }

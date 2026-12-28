@@ -14,6 +14,7 @@ import {
   rememberSources,
 } from "./supermemory";
 import type { SourceDoc } from "./heuristics";
+import { reportToSentry } from "./sentry";
 import {
   hasAssemblyAIKey,
   isMediaContentType,
@@ -320,6 +321,7 @@ export const processRoom = internalAction({
             stage: "extracting",
           });
         } catch (error) {
+          await reportToSentry(error, { stage: "transcribe" });
           await ctx.runMutation(internal.pipeline.setRoomError, {
             roomId,
             error: `Couldn't transcribe that audio: ${errorMessage(error)}`,
@@ -367,6 +369,7 @@ export const processRoom = internalAction({
         claims = await extractClaimsWithLLM(text);
       } catch (error) {
         console.warn("LLM claim extraction failed, using heuristics:", error);
+        await reportToSentry(error, { stage: "extract_llm" });
         claims = heuristicExtractClaims(text);
       }
       if (claims.length === 0) claims = heuristicExtractClaims(text);
@@ -390,6 +393,7 @@ export const processRoom = internalAction({
       }
       return null;
     } catch (error) {
+      await reportToSentry(error, { stage: "extract" });
       try {
         await ctx.runMutation(internal.pipeline.setRoomError, {
           roomId,
@@ -446,6 +450,7 @@ export const checkClaim = internalAction({
           }
         } catch (error) {
           console.warn("Supermemory recall failed, searching instead:", error);
+          await reportToSentry(error, { stage: "supermemory_recall" });
         }
       }
 
@@ -480,6 +485,7 @@ export const checkClaim = internalAction({
           await rememberSources(cacheId, info.text);
         } catch (error) {
           console.warn("Supermemory remember failed:", error);
+          await reportToSentry(error, { stage: "supermemory_remember" });
         }
       }
 
@@ -493,6 +499,7 @@ export const checkClaim = internalAction({
         );
       } catch (error) {
         console.warn("LLM claim evaluation failed, using heuristics:", error);
+        await reportToSentry(error, { stage: "evaluate_llm" });
         result = heuristicEvaluateClaim(info.text, sources);
       }
 
@@ -505,7 +512,8 @@ export const checkClaim = internalAction({
         fromMemory,
       });
       return null;
-    } catch {
+    } catch (error) {
+      await reportToSentry(error, { stage: "check_claim" });
       try {
         await ctx.runMutation(internal.pipeline.failClaim, { claimId });
       } catch {

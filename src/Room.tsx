@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { api } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
+import { reportError } from "./sentry";
 import {
   AlertIcon,
   ArrowRightIcon,
@@ -284,6 +285,7 @@ function JoinRoom({
       const result = await join({ code: room.code, name: cleanName });
       onJoined(result.playerId);
     } catch (err) {
+      reportError(err, "room");
       setError(errorMessage(err));
     } finally {
       setBusy(false);
@@ -662,6 +664,7 @@ function ClaimCard({
         claimId: claim._id,
       });
     } catch (err) {
+      reportError(err, "room");
       setError(errorMessage(err));
     } finally {
       setBusy(false);
@@ -887,6 +890,7 @@ function ActiveRoundCard({
     try {
       await castVote({ claimId: claim._id, playerId, choice });
     } catch (err) {
+      reportError(err, "vote");
       setPendingChoice(null);
       setVoteError(errorMessage(err));
     } finally {
@@ -901,6 +905,7 @@ function ActiveRoundCard({
     try {
       await revealNow({ roomId: room._id, playerId });
     } catch (err) {
+      reportError(err, "reveal");
       setRevealError(errorMessage(err));
     } finally {
       setRevealingBusy(false);

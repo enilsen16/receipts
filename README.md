@@ -22,7 +22,7 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
   static hosting) + Firecrawl (URL scraping and web search) + AssemblyAI
   (speech-to-text for podcast/video links, and the LLM Gateway for claim
   extraction and labeling) + Supermemory (remembers sources for similar
-  claims)
+  claims) + Sentry (browser and backend error monitoring)
 
 ## How it works
 
@@ -48,6 +48,13 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
 5. New checks are capped with `@convex-dev/rate-limiter` (4 per browser per
    10 minutes, 20 per hour and 50 per day app-wide) because each check spends
    Firecrawl and LLM credits.
+6. Sentry catches unexpected errors in two projects: `@sentry/react` in the
+   browser (render crashes and failed actions, with replays of errored
+   sessions and 10% tracing), and `convex/sentry.ts` on the backend, which
+   reports failed transcriptions, extractions, claim checks, LLM calls and
+   Supermemory calls over Sentry's envelope API. Deliberate user-facing
+   errors (`ConvexError`, e.g. rate limits) are not reported. `npm run deploy`
+   uploads hidden source maps so production stack traces stay readable.
 
 ### Labeling
 
@@ -72,8 +79,8 @@ npm run dev   # starts a local Convex backend (no account needed) and Vite
 Deploy backend + frontend to Convex: `npm run deploy`.
 
 Optional env vars on the Convex deployment: `FIRECRAWL_API_KEY`,
-`ASSEMBLYAI_API_KEY`, `ASSEMBLYAI_LLM_MODEL`, `SUPERMEMORY_API_KEY`, `LLM_API_KEY`, `LLM_BASE_URL`,
-`LLM_MODEL`.
+`ASSEMBLYAI_API_KEY`, `ASSEMBLYAI_LLM_MODEL`, `SUPERMEMORY_API_KEY`, `SENTRY_DSN`, `LLM_API_KEY`, `LLM_BASE_URL`,
+`LLM_MODEL`. Frontend (in `.env.local`): `VITE_SENTRY_DSN`.
 
 ## Code map
 
@@ -82,4 +89,6 @@ Optional env vars on the Convex deployment: `FIRECRAWL_API_KEY`,
 - `convex/pipeline.ts` — scheduled actions: extract, check, reveal
 - `convex/firecrawl.ts` — Firecrawl v2 scrape and search
 - `convex/llm.ts`, `convex/heuristics.ts` — LLM labeling and keyword fallback
+- `convex/assemblyai.ts`, `convex/supermemory.ts` — transcription and source memory
+- `convex/sentry.ts`, `src/sentry.ts` — backend and browser error reporting
 - `src/Home.tsx`, `src/Room.tsx` — UI

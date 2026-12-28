@@ -19,6 +19,8 @@ const app = defineApp({
     LLM_MODEL: v.optional(v.string()),
     // Supermemory (partner): reuse sources for semantically matching claims.
     SUPERMEMORY_API_KEY: v.optional(v.string()),
+    // Sentry (partner): report backend failures. Optional.
+    SENTRY_DSN: v.optional(v.string()),
   },
 });
 

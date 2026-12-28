@@ -36,6 +36,7 @@ type Env = {
   readonly LLM_API_KEY: string | undefined;
   readonly LLM_BASE_URL: string | undefined;
   readonly LLM_MODEL: string | undefined;
+  readonly SENTRY_DSN: string | undefined;
   readonly SUPERMEMORY_API_KEY: string | undefined;
 };
 

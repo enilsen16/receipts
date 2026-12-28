@@ -9,11 +9,13 @@
     "build": "npm run typecheck && vite build",
     "lint": "npm run typecheck && eslint .  --ext ts,tsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
-    "deploy": "npx convex deploy --yes && npx @convex-dev/static-hosting upload --build"
+    "deploy": "npx convex deploy --yes && npx @convex-dev/static-hosting upload --build-command \"npm run build:release\"",
+    "build:release": "npm run build && ./scripts/sentry-sourcemaps.sh"
   },
   "dependencies": {
     "@convex-dev/rate-limiter": "^0.5.0",
     "@convex-dev/static-hosting": "^0.2.2",
+    "@sentry/react": "^11.29.0",
     "convex": "^1.52.0",
     "qrcode.react": "^4.2.0",
     "react": "^19.3.1",

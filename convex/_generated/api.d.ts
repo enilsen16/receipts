@@ -16,6 +16,7 @@ import type * as heuristics from "../heuristics.js";
 import type * as llm from "../llm.js";
 import type * as pipeline from "../pipeline.js";
 import type * as rooms from "../rooms.js";
+import type * as sentry from "../sentry.js";
 import type * as supermemory from "../supermemory.js";
 import type * as votes from "../votes.js";
 
@@ -34,6 +35,7 @@ declare const fullApi: ApiFromModules<{
   llm: typeof llm;
   pipeline: typeof pipeline;
   rooms: typeof rooms;
+  sentry: typeof sentry;
   supermemory: typeof supermemory;
   votes: typeof votes;
 }>;

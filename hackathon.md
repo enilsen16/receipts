@@ -8,7 +8,7 @@
 - **Frontend:** Convex static hosting
 - **Convex deployment:** https://jovial-opossum-708.convex.cloud
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter
-- **Partner stack:** convex, firecrawl, assemblyai, supermemory
+- **Partner stack:** convex, firecrawl, assemblyai, supermemory, sentry
 - **Convex features:** schema, indexes, queries, mutations, actions, scheduled functions, typed environment variables, static hosting
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
@@ -21,6 +21,7 @@
 - **Firecrawl:** v2 scrape for pasted links and v2 search for evidence on each claim (`convex/firecrawl.ts`, `convex/pipeline.ts`, `convex/convex.config.ts`)
 - **AssemblyAI:** speech-to-text transcribes podcast/video links and in-browser mic recordings with speaker labels (`convex/assemblyai.ts`, `convex/pipeline.ts`); the LLM Gateway extracts claims and labels each one against the Firecrawl sources (`convex/llm.ts`, `convex/convex.config.ts`)
 - **Supermemory:** remembers the sources found for each claim and recalls them for semantically matching claims, skipping a new web search (`convex/supermemory.ts`, `convex/pipeline.ts`)
+- **Sentry:** `@sentry/react` reports browser crashes and failed actions with error replays and tracing (`src/sentry.ts`, `src/main.tsx`, `src/components.tsx`); backend pipeline failures are reported to a separate project over the envelope API (`convex/sentry.ts`, `convex/pipeline.ts`); source maps are uploaded on deploy (`scripts/sentry-sourcemaps.sh`)
 
 ## Log
 

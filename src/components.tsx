@@ -12,6 +12,7 @@ import {
   readableTextColor,
   tallyTotal,
 } from "./lib";
+import { reportError } from "./sentry";
 import type { ButtonSize, ButtonVariant, ClaimLabel, VoteTally } from "./lib";
 
 /* -------------------------------------------------------------------------- */
@@ -567,6 +568,10 @@ export class ErrorBoundary extends Component<
 
   static getDerivedStateFromError(error: unknown): ErrorBoundaryState {
     return { error };
+  }
+
+  componentDidCatch(error: unknown) {
+    reportError(error, "render");
   }
 
   componentDidUpdate(prevProps: ErrorBoundaryProps) {
