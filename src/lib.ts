@@ -42,6 +42,22 @@ export function loadPlayerId(code: string): string | null {
   }
 }
 
+const CLIENT_KEY = "receipts:client";
+
+/** Stable per-browser id, used only for server-side rate limiting. */
+export function clientId(): string {
+  try {
+    let id = localStorage.getItem(CLIENT_KEY);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(CLIENT_KEY, id);
+    }
+    return id;
+  } catch {
+    return "no-storage";
+  }
+}
+
 export function savePlayerId(code: string, playerId: string): void {
   try {
     localStorage.setItem(playerKey(code), playerId);

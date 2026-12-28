@@ -1,6 +1,7 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
+import { HOUR, MINUTE, RateLimiter } from "@convex-dev/rate-limiter";
 import { mutation, query, type MutationCtx } from "./_generated/server";
-import { internal } from "./_generated/api";
+import { components, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import { roomStatus } from "./schema";
 
@@ -47,6 +48,20 @@ const ANIMALS = [
   "MOOSE",
 ];
 
+// Each check spends Firecrawl credits (1 scrape + up to 5 searches) and LLM
+// calls, so cap how many new checks can start. No auth, so the per-browser key
+// is a localStorage id: it stops casual spam; the global caps protect credits.
+const limiter = new RateLimiter(components.rateLimiter, {
+  createPerClient: { kind: "token bucket", rate: 4, period: 10 * MINUTE, capacity: 4 },
+  createGlobalHourly: { kind: "token bucket", rate: 20, period: HOUR, capacity: 20 },
+  createGlobalDaily: { kind: "fixed window", rate: 100, period: 24 * HOUR },
+});
+
+function waitText(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / MINUTE));
+  return minutes === 1 ? "a minute" : `${minutes} minutes`;
+}
+
 const MAX_SOURCE_TEXT = 8000;
 const MAX_NAME_LENGTH = 40;
 
@@ -89,7 +104,7 @@ async function generateRoomCode(ctx: MutationCtx): Promise<string> {
       .first();
     if (!existing) return code;
   }
-  throw new Error("Could not generate a room code. Please try again.");
+  throw new ConvexError("Could not generate a room code. Please try again.");
 }
 
 function normalizeCode(code: string): string {
@@ -136,12 +151,31 @@ export const create = mutation({
     hostName: v.string(),
     input: v.string(), // pasted text OR a single http(s) URL
     guessMode: v.boolean(),
+    clientId: v.optional(v.string()), // per-browser id for rate limiting
   },
   returns: v.object({ roomId: v.id("rooms"), code: v.string(), playerId: v.id("players") }),
   handler: async (ctx, args) => {
     const rawInput = args.input.trim();
     if (!rawInput) {
-      throw new Error("Paste some text or a URL first.");
+      throw new ConvexError("Paste some text or a URL first.");
+    }
+
+    // Any throw below rolls back every limiter consumed in this mutation.
+    const perClient = await limiter.limit(ctx, "createPerClient", {
+      key: (args.clientId ?? "anonymous").slice(0, 64),
+    });
+    if (!perClient.ok) {
+      throw new ConvexError(
+        `You've started a lot of checks. Try again in ${waitText(perClient.retryAfter)}.`,
+      );
+    }
+    for (const name of ["createGlobalHourly", "createGlobalDaily"] as const) {
+      const status = await limiter.limit(ctx, name);
+      if (!status.ok) {
+        throw new ConvexError(
+          `Receipts is busy right now (we cap checks to protect our free API credits). Try again in ${waitText(status.retryAfter)}, or join a friend's room.`,
+        );
+      }
     }
     const url = parseUrlInput(rawInput);
     const cappedInput = rawInput.slice(0, MAX_SOURCE_TEXT);
@@ -179,13 +213,13 @@ export const join = mutation({
   returns: v.object({ roomId: v.id("rooms"), playerId: v.id("players") }),
   handler: async (ctx, args) => {
     const code = normalizeCode(args.code);
-    if (!code) throw new Error("Enter a room code.");
+    if (!code) throw new ConvexError("Enter a room code.");
     const room = await ctx.db
       .query("rooms")
       .withIndex("by_code", (q) => q.eq("code", code))
       .first();
     if (!room) {
-      throw new Error("Room not found. Check the code and try again.");
+      throw new ConvexError("Room not found. Check the code and try again.");
     }
     const name = cleanName(args.name, "Guest");
     const color = await pickColorForRoom(ctx, room._id);
@@ -264,20 +298,20 @@ export const startRound = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const room = await ctx.db.get("rooms", args.roomId);
-    if (!room) throw new Error("Room not found.");
-    if (!room.guessMode) throw new Error("Guess mode is off for this room.");
+    if (!room) throw new ConvexError("Room not found.");
+    if (!room.guessMode) throw new ConvexError("Guess mode is off for this room.");
     if (room.hostPlayerId !== args.playerId) {
-      throw new Error("Only the host can start a round.");
+      throw new ConvexError("Only the host can start a round.");
     }
     const claim = await ctx.db.get("claims", args.claimId);
     if (!claim || claim.roomId !== room._id) {
-      throw new Error("Claim not found in this room.");
+      throw new ConvexError("Claim not found in this room.");
     }
     if (claim.status !== "done") {
-      throw new Error("Wait for this claim to finish loading before starting a round.");
+      throw new ConvexError("Wait for this claim to finish loading before starting a round.");
     }
     if (claim.revealed) {
-      throw new Error("This claim has already been revealed.");
+      throw new ConvexError("This claim has already been revealed.");
     }
 
     const rawSeconds =
@@ -305,10 +339,10 @@ export const revealNow = mutation({
   returns: v.null(),
   handler: async (ctx, args) => {
     const room = await ctx.db.get("rooms", args.roomId);
-    if (!room) throw new Error("Room not found.");
-    if (!room.guessMode) throw new Error("Guess mode is off for this room.");
+    if (!room) throw new ConvexError("Room not found.");
+    if (!room.guessMode) throw new ConvexError("Guess mode is off for this room.");
     if (room.hostPlayerId !== args.playerId) {
-      throw new Error("Only the host can reveal the claim.");
+      throw new ConvexError("Only the host can reveal the claim.");
     }
 
     const activeClaimId = room.activeClaimId;

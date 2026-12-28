@@ -1,5 +1,6 @@
 import { defineApp } from "convex/server";
 import staticHosting from "@convex-dev/static-hosting/convex.config";
+import rateLimiter from "@convex-dev/rate-limiter/convex.config";
 import { v } from "convex/values";
 
 // The static site owns "/"; any app HTTP routes would live under /api.
@@ -20,5 +21,6 @@ const app = defineApp({
 });
 
 app.use(staticHosting, { httpPrefix: "/" });
+app.use(rateLimiter);
 
 export default app;

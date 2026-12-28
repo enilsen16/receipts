@@ -12,6 +12,7 @@ import {
 } from "./components";
 import {
   cx,
+  clientId,
   errorMessage,
   loadName,
   navigate,
@@ -79,6 +80,7 @@ export default function Home() {
         hostName,
         input,
         guessMode,
+        clientId: clientId(),
       });
       savePlayerId(result.code, result.playerId);
       navigate(roomHash(result.code));

@@ -11,6 +11,7 @@ import {
   CheckIcon,
   ClockIcon,
   CopyInviteButton,
+  ShowQrButton,
   ErrorNotice,
   ExternalIcon,
   EyeIcon,
@@ -231,7 +232,10 @@ function RoomHeader({ room }: { room: RoomData }) {
               {room.players.length} in room
             </span>
           </div>
-          <CopyInviteButton code={room.code} />
+          <div className="flex items-center gap-2">
+            <ShowQrButton code={room.code} />
+            <CopyInviteButton code={room.code} />
+          </div>
         </div>
       </div>
 

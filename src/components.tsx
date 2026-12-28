@@ -1,4 +1,6 @@
 import { Component, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { QRCodeSVG } from "qrcode.react";
 import type { ButtonHTMLAttributes, ReactNode, SVGProps } from "react";
 import {
   buttonClasses,
@@ -10,12 +12,7 @@ import {
   readableTextColor,
   tallyTotal,
 } from "./lib";
-import type {
-  ButtonSize,
-  ButtonVariant,
-  ClaimLabel,
-  VoteTally,
-} from "./lib";
+import type { ButtonSize, ButtonVariant, ClaimLabel, VoteTally } from "./lib";
 
 /* -------------------------------------------------------------------------- */
 /* Icons                                                                      */
@@ -98,6 +95,17 @@ export function CopyIcon(props: IconProps) {
     <IconBase {...props}>
       <rect x="9" y="9" width="11" height="11" rx="2" />
       <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+    </IconBase>
+  );
+}
+
+export function QrIcon(props: IconProps) {
+  return (
+    <IconBase {...props}>
+      <rect x="3" y="3" width="7" height="7" rx="1" />
+      <rect x="14" y="3" width="7" height="7" rx="1" />
+      <rect x="3" y="14" width="7" height="7" rx="1" />
+      <path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h3v-3" />
     </IconBase>
   );
 }
@@ -353,7 +361,10 @@ export function VoteSplit({ tally }: { tally: VoteTally }) {
             seg.count > 0 ? (
               <div
                 key={seg.key}
-                className={cx("h-full transition-[width] duration-300", seg.bar)}
+                className={cx(
+                  "h-full transition-[width] duration-300",
+                  seg.bar,
+                )}
                 style={{ width: `${(seg.count / total) * 100}%` }}
               />
             ) : null,
@@ -578,4 +589,80 @@ export class ErrorBoundary extends Component<
     }
     return this.props.children;
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Invite QR                                                                  */
+/* -------------------------------------------------------------------------- */
+
+export function ShowQrButton({ code }: { code: string }) {
+  const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const url = inviteUrl(code);
+
+  return (
+    <>
+      <Button
+        variant="secondary"
+        size="sm"
+        onClick={() => setOpen(true)}
+        className="whitespace-nowrap"
+        aria-haspopup="dialog"
+      >
+        <QrIcon className="h-3.5 w-3.5" />
+        Show QR
+      </Button>
+      {open &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Scan to join room ${code}`}
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              className="flex w-full max-w-md flex-col items-center gap-4 rounded-2xl bg-white p-6 text-center text-zinc-900 shadow-2xl sm:p-8"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <p className="text-sm font-medium text-zinc-500">
+                Scan to join the room
+              </p>
+              <QRCodeSVG
+                value={url}
+                size={512}
+                level="M"
+                marginSize={2}
+                className="h-auto w-full max-w-[min(70vh,360px)]"
+              />
+              <p className="font-mono text-2xl font-bold tracking-wider">
+                {code}
+              </p>
+              <p className="max-w-full truncate text-xs text-zinc-500">{url}</p>
+              <div className="flex gap-2">
+                <CopyInviteButton code={code} />
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => setOpen(false)}
+                  autoFocus
+                >
+                  Close
+                </Button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
 }
