@@ -7,13 +7,13 @@
 - **Repo:** https://github.com/enilsen16/receipts
 - **Frontend:** Convex static hosting
 - **Convex deployment:** https://jovial-opossum-708.convex.cloud
-- **Components:** @convex-dev/static-hosting
+- **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter
 - **Partner stack:** convex, firecrawl, assemblyai
 - **Convex features:** schema, indexes, queries, mutations, actions, scheduled functions, typed environment variables, static hosting
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-28T00:10:04Z
+- **Last updated:** 2026-12-28T01:20:01Z
 
 ## Partner evidence
 
@@ -61,3 +61,10 @@ each one with quotes from its Firecrawl sources; opinions are now skipped
 instead of checked. Hardened the pipeline: retries for rate-limited or
 malformed model answers and empty searches, and staggered per-claim checks.
 Three parallel rooms produced correct labels for all 12 claims.
+
+### 2026-12-28 - 3d72f30
+Added the Convex rate limiter component to cap new checks (per browser and
+app-wide) so judges and visitors can't drain the free Firecrawl and LLM
+credits, with friendly "try again in N minutes" messages. Added a Show QR
+button that opens a full-screen invite code for joining from a phone.
+Verified the limit on the live deployment and re-ran the two-browser round.

@@ -27,6 +27,9 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
 4. In guess mode, `claims.listForRoom` hides labels, evidence, and vote
    tallies **server-side** until the round is revealed, so nobody can peek.
    The reveal runs on a Convex scheduled function at the round's deadline.
+5. New checks are capped with `@convex-dev/rate-limiter` (4 per browser per
+   10 minutes, 20 per hour and 100 per day app-wide) because each check spends
+   Firecrawl and LLM credits.
 
 ### Labeling
 
