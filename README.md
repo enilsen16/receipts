@@ -15,7 +15,8 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
 - **Stack:** Convex (database, realtime queries, mutations, actions, scheduler,
   static hosting) + Firecrawl (URL scraping and web search) + AssemblyAI
   (speech-to-text for podcast/video links, and the LLM Gateway for claim
-  extraction and labeling)
+  extraction and labeling) + Supermemory (remembers sources for similar
+  claims)
 
 ## How it works
 
@@ -28,7 +29,9 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
    **Record a conversation** (up to 2 minutes): the browser uploads the audio
    to Convex file storage (`rooms.generateUploadUrl`) and AssemblyAI
    transcribes it.
-3. One `checkClaim` action per claim runs in parallel: Firecrawl search →
+3. One `checkClaim` action per claim runs in parallel. It first asks
+   Supermemory for a semantically matching past claim; on a match it reuses
+   that claim's cached sources ("Seen before") instead of searching. Otherwise: Firecrawl search →
    pick the best-matching quote from each source → label the claim. Results
    stream into every open browser through Convex live queries.
 4. In guess mode, `claims.listForRoom` hides labels, evidence, and vote
@@ -63,7 +66,7 @@ npm run dev   # starts a local Convex backend (no account needed) and Vite
 Deploy backend + frontend to Convex: `npm run deploy`.
 
 Optional env vars on the Convex deployment: `FIRECRAWL_API_KEY`,
-`ASSEMBLYAI_API_KEY`, `ASSEMBLYAI_LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL`,
+`ASSEMBLYAI_API_KEY`, `ASSEMBLYAI_LLM_MODEL`, `SUPERMEMORY_API_KEY`, `LLM_API_KEY`, `LLM_BASE_URL`,
 `LLM_MODEL`.
 
 ## Code map

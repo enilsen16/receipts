@@ -8,18 +8,19 @@
 - **Frontend:** Convex static hosting
 - **Convex deployment:** https://jovial-opossum-708.convex.cloud
 - **Components:** @convex-dev/static-hosting, @convex-dev/rate-limiter
-- **Partner stack:** convex, firecrawl, assemblyai
+- **Partner stack:** convex, firecrawl, assemblyai, supermemory
 - **Convex features:** schema, indexes, queries, mutations, actions, scheduled functions, typed environment variables, static hosting
 - **Auth:** none
 - **AI models:** gemma-4-31b via the AssemblyAI LLM Gateway (active). Optional alternatives in code: an OpenAI-compatible key (default accounts/fireworks/models/deepseek-v4p1-flash-1214) or openai/gpt-4.1-mini via the Convex AI Gateway. Keyword matching is the fallback when no model answers.
 - **Started:** 2026-12-27T23:20:44Z
-- **Last updated:** 2026-12-28T02:06:20Z
+- **Last updated:** 2026-12-28T02:21:46Z
 
 ## Partner evidence
 
 - **Convex:** schema, live queries, mutations, actions, scheduled reveal, and static hosting for the frontend (`convex/convex.config.ts`, `convex/schema.ts`, `convex/rooms.ts`, `convex/claims.ts`, `convex/votes.ts`, `convex/pipeline.ts`)
 - **Firecrawl:** v2 scrape for pasted links and v2 search for evidence on each claim (`convex/firecrawl.ts`, `convex/pipeline.ts`, `convex/convex.config.ts`)
 - **AssemblyAI:** speech-to-text transcribes podcast/video links and in-browser mic recordings with speaker labels (`convex/assemblyai.ts`, `convex/pipeline.ts`); the LLM Gateway extracts claims and labels each one against the Firecrawl sources (`convex/llm.ts`, `convex/convex.config.ts`)
+- **Supermemory:** remembers the sources found for each claim and recalls them for semantically matching claims, skipping a new web search (`convex/supermemory.ts`, `convex/pipeline.ts`)
 
 ## Log
 
@@ -84,3 +85,11 @@ every claim is checked. Added a guess-mode scoreboard (correct guesses per
 player, computed server-side after each reveal) and link-preview cards for
 shared links. Verified a recorded clip end to end (all 5 claims labeled
 correctly) and a two-player round updating the scoreboard live.
+
+### 2026-12-28 - 80fb748
+Added Supermemory as a source memory: once Firecrawl finds sources for a
+claim, the claim is indexed in Supermemory, and later claims that mean the
+same thing reuse those sources instead of searching again (marked "Seen
+before"). The AI still judges each new wording, so "Bananas are not berries"
+was labeled correctly from the reused banana sources. Verified on the live
+deployment with paraphrased and negated claims.
