@@ -31,6 +31,8 @@ import {
 
 const MAX_SOURCE_TEXT = 8000;
 const LLM_BUDGET_MS = 60_000;
+// Past this, fall back to keyword extraction so the room never stalls.
+const EXTRACT_BUDGET_MS = 30_000;
 
 /**
  * Keep the prose of a scraped page: drop images, link-only lines (nav menus,
@@ -366,7 +368,10 @@ export const processRoom = internalAction({
 
       let claims: string[];
       try {
-        claims = await extractClaimsWithLLM(text);
+        claims = await withTimeout(
+          extractClaimsWithLLM(text),
+          EXTRACT_BUDGET_MS,
+        );
       } catch (error) {
         console.warn("LLM claim extraction failed, using heuristics:", error);
         await reportToSentry(error, { stage: "extract_llm" });

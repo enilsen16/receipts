@@ -14,6 +14,9 @@ import {
 const GATEWAY_URL = "https://ai-gateway.convex.dev/v1/chat/completions";
 const MODEL = "openai/gpt-4.1-mini";
 const LLM_TIMEOUT_MS = 45000;
+// Extraction is a short call that normally answers in a few seconds; give up
+// on a stalled request quickly and retry rather than leave the room spinning.
+const EXTRACT_TIMEOUT_MS = 12000;
 const ASSEMBLYAI_GATEWAY_URL =
   "https://llmgw.us.assemblyai.com/v1/chat/completions";
 const DEFAULT_ASSEMBLYAI_MODEL = "gemma-4-31b";
@@ -103,11 +106,14 @@ function cleanString(value: unknown): string {
 }
 
 /** Retries transient failures (rate limits, 5xx, network) with backoff. */
-async function callGatewayJson(messages: ChatMessage[]): Promise<unknown> {
+async function callGatewayJson(
+  messages: ChatMessage[],
+  timeoutMs = LLM_TIMEOUT_MS,
+): Promise<unknown> {
   let lastError: unknown;
   for (let attempt = 0; attempt < 3; attempt++) {
     try {
-      return await callGatewayJsonOnce(messages);
+      return await callGatewayJsonOnce(messages, timeoutMs);
     } catch (error) {
       lastError = error;
       const message = error instanceof Error ? error.message : String(error);
@@ -121,10 +127,13 @@ async function callGatewayJson(messages: ChatMessage[]): Promise<unknown> {
   throw lastError;
 }
 
-async function callGatewayJsonOnce(messages: ChatMessage[]): Promise<unknown> {
+async function callGatewayJsonOnce(
+  messages: ChatMessage[],
+  timeoutMs: number,
+): Promise<unknown> {
   const { url, token, model } = await llmEndpoint();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetch(url, {
       method: "POST",
@@ -184,17 +193,20 @@ async function callGatewayJsonOnce(messages: ChatMessage[]): Promise<unknown> {
 /** Extract up to 5 short, self-contained, checkable factual claims. */
 export async function extractClaimsWithLLM(text: string): Promise<string[]> {
   const parsed = asRecord(
-    await callGatewayJson([
-      {
-        role: "system",
-        content:
-          'You extract checkable factual claims from text. Return ONLY a JSON object of the form {"claims": string[]}. Rules: at most 5 claims; each claim is a short, self-contained, checkable factual statement (keep names and numbers); skip opinions, questions, and vague statements; no markdown. If the text has no checkable claims, return {"claims": []}.',
-      },
-      {
-        role: "user",
-        content: `Extract the checkable factual claims from this text:\n\n${text.slice(0, 8000)}`,
-      },
-    ]),
+    await callGatewayJson(
+      [
+        {
+          role: "system",
+          content:
+            'You extract checkable factual claims from text. Return ONLY a JSON object of the form {"claims": string[]}. Rules: at most 5 claims; each claim is a short, self-contained, checkable factual statement (keep names and numbers); skip opinions, questions, and vague statements; no markdown. If the text has no checkable claims, return {"claims": []}.',
+        },
+        {
+          role: "user",
+          content: `Extract the checkable factual claims from this text:\n\n${text.slice(0, 8000)}`,
+        },
+      ],
+      EXTRACT_TIMEOUT_MS,
+    ),
   );
 
   const rawClaims = Array.isArray(parsed?.claims) ? parsed.claims : [];
