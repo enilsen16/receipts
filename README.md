@@ -13,7 +13,8 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
 
 - **Live app:** https://jovial-opossum-708.convex.site
 - **Stack:** Convex (database, realtime queries, mutations, actions, scheduler,
-  static hosting) + Firecrawl (URL scraping and web search)
+  static hosting) + Firecrawl (URL scraping and web search) + AssemblyAI
+  (LLM Gateway for claim extraction and labeling)
 
 ## How it works
 
@@ -29,10 +30,11 @@ Built for [Build Break](https://buildbreak.sh) Week 2.
 
 ### Labeling
 
-If an OpenAI-compatible LLM is configured (`LLM_API_KEY`, optional
-`LLM_BASE_URL`, `LLM_MODEL`; defaults to DeepSeek V4.1 Flash on Fireworks) or
-the Convex AI Gateway is available, the model extracts claims and labels the
-evidence. Otherwise Receipts falls back to transparent keyword matching:
+Claims are extracted and labeled by an LLM through the **AssemblyAI LLM
+Gateway** (`ASSEMBLYAI_API_KEY`, optional `ASSEMBLYAI_LLM_MODEL`, default
+`gemma-4-31b`). The model only keeps quotes from URLs Firecrawl actually
+returned. Alternatives: any OpenAI-compatible key (`LLM_API_KEY`, optional
+`LLM_BASE_URL`, `LLM_MODEL`) or the Convex AI Gateway on paid plans. Otherwise Receipts falls back to transparent keyword matching:
 the best-matching sentence from each source, with refutation cues such as
 "myth", "false", or "can't be seen" marking a source as refuting. The UI says
 when a label came from keyword matching.
@@ -49,7 +51,8 @@ npm run dev   # starts a local Convex backend (no account needed) and Vite
 Deploy backend + frontend to Convex: `npm run deploy`.
 
 Optional env vars on the Convex deployment: `FIRECRAWL_API_KEY`,
-`LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`.
+`ASSEMBLYAI_API_KEY`, `ASSEMBLYAI_LLM_MODEL`, `LLM_API_KEY`, `LLM_BASE_URL`,
+`LLM_MODEL`.
 
 ## Code map
 
